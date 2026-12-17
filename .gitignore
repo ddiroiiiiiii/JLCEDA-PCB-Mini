@@ -1,0 +1,13 @@
+/temp/
+/private/
+*.eprj*
+*.eext
+*.exe
+.env*
+*.key
+*.pem
+*.capture.json
+__pycache__/
+.venv/
+.codex/
+.agents/

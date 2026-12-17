@@ -1,0 +1,9 @@
+{
+  "board_mm": [20, 20],
+  "height_limit_mm": 3,
+  "parts": [
+    {"ref": "U1", "box_mm": [5, 5, 12, 12], "height_mm": 1.2},
+    {"ref": "J1", "box_mm": [14, 7, 19, 13], "height_mm": 2.8},
+    {"ref": "C1", "box_mm": [3, 14, 5, 16], "height_mm": 1.5}
+  ]
+}
