@@ -18,11 +18,22 @@ def cell(value):
 
 def render(sections, raw=None, config=None):
     chunks = []
+    original_picture = ""
     if config and "shrink" in config and raw is not None:
         from shrink import picture, evaluate
         board = analyze(raw)
-        chunks.append(picture(board, evaluate(raw,board,config["shrink"])))
+        result = evaluate(raw,board,config["shrink"])
+        original_picture = picture(board,result)
+        if "optimize" in config:
+            from optimizer import comparison
+            moves = next(rows for title,_,_,rows in sections if title=="平移清单")
+            left = next(p["x"] for p in result["plans"] if p["name"]==config["optimize"]["plan"])
+            chunks.append(comparison(board,config,moves,left))
+            priority = ("自动布局对比","平移清单","移动影响的网络")
+            sections = sorted(sections,key=lambda s:s[0] not in priority)
     for title, note, headers, rows in sections:
+        if title=="缩板对照":
+            chunks.append(original_picture)
         if title == "平移候选" and raw is not None and config and "layout" in config:
             from layout_view import diagrams
             chunks.append(diagrams(analyze(raw),config["layout"],rows))
@@ -52,6 +63,11 @@ def review(raw, config, table=None):
     if "shrink" in config:
         from shrink import evaluate, sections as shrink_sections
         sections.extend(shrink_sections(evaluate(raw,board,config["shrink"])))
+    if "optimize" in config:
+        if "shrink" not in config:
+            raise ValueError("自动布局需要 shrink 目标宽度")
+        from optimizer import solve
+        sections.extend(solve(raw,board,config))
     if "selection" in config:
         sections.extend(selection(board, config["selection"]))
     if "layout" in config:

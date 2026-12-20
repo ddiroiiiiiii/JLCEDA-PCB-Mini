@@ -1,0 +1,217 @@
+{
+  "unit": "mil",
+  "outline": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        787.4015748031496,
+        0
+      ],
+      [
+        787.4015748031496,
+        787.4015748031496
+      ],
+      [
+        0,
+        787.4015748031496
+      ]
+    ]
+  },
+  "components": [
+    {
+      "designator": "J1",
+      "layer": 1,
+      "x": 775,
+      "y": 410,
+      "rotation": 0,
+      "bbox": {
+        "minX": 670,
+        "minY": 330,
+        "maxX": 835,
+        "maxY": 490
+      },
+      "pads": [
+        {
+          "padNumber": "1",
+          "x": 737,
+          "y": 347,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "SIG"
+        },
+        {
+          "padNumber": "2",
+          "x": 737,
+          "y": 473,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "designator": "R1",
+      "layer": 1,
+      "x": 52,
+      "y": 420,
+      "rotation": 90,
+      "bbox": {
+        "minX": 25,
+        "minY": 390,
+        "maxX": 79,
+        "maxY": 450
+      },
+      "pads": [
+        {
+          "padNumber": "1",
+          "x": 40,
+          "y": 420,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "SIG"
+        },
+        {
+          "padNumber": "2",
+          "x": 64,
+          "y": 420,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "designator": "U1",
+      "layer": 1,
+      "x": 360,
+      "y": 400,
+      "rotation": 0,
+      "bbox": {
+        "minX": 236,
+        "minY": 270,
+        "maxX": 484,
+        "maxY": 530
+      },
+      "pads": [
+        {
+          "padNumber": "1",
+          "x": 348,
+          "y": 400,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "SIG"
+        },
+        {
+          "padNumber": "2",
+          "x": 372,
+          "y": 400,
+          "width": 18,
+          "height": 18,
+          "layer": 1,
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "designator": "C1",
+      "layer": 2,
+      "x": 98,
+      "y": 620,
+      "rotation": 90,
+      "bbox": {
+        "minX": 62,
+        "minY": 600,
+        "maxX": 134,
+        "maxY": 640
+      },
+      "pads": [
+        {
+          "padNumber": "1",
+          "x": 86,
+          "y": 620,
+          "width": 18,
+          "height": 18,
+          "layer": 2,
+          "net": "SIG"
+        },
+        {
+          "padNumber": "2",
+          "x": 110,
+          "y": 620,
+          "width": 18,
+          "height": 18,
+          "layer": 2,
+          "net": "GND"
+        }
+      ]
+    },
+    {
+      "designator": "J2",
+      "layer": 2,
+      "x": 530,
+      "y": 90,
+      "rotation": 0,
+      "bbox": {
+        "minX": 410,
+        "minY": 38,
+        "maxX": 650,
+        "maxY": 142
+      },
+      "pads": [
+        {
+          "padNumber": "1",
+          "x": 518,
+          "y": 90,
+          "width": 18,
+          "height": 18,
+          "layer": 2,
+          "net": "SIG"
+        },
+        {
+          "padNumber": "2",
+          "x": 542,
+          "y": 90,
+          "width": 18,
+          "height": 18,
+          "layer": 2,
+          "net": "GND"
+        }
+      ]
+    }
+  ],
+  "copper": {
+    "availability": {
+      "routing": "available",
+      "vias": "available"
+    },
+    "arcsAvailable": true,
+    "arcs": [],
+    "lines": [
+      {
+        "net": "SIG",
+        "layer": 1,
+        "startX": 52,
+        "startY": 420,
+        "endX": 36,
+        "endY": 420,
+        "lineWidth": 6
+      }
+    ],
+    "vias": [
+      {
+        "net": "SIG",
+        "x": 36,
+        "y": 420,
+        "diameter": 18
+      }
+    ]
+  }
+}

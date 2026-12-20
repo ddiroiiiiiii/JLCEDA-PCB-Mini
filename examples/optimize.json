@@ -1,0 +1,5 @@
+{
+ "shrink":{"width_mm":18,"edge_mm":0.2},
+ "optimize":{"plan":"居中","movable":["R1","J1"],"follow":{"J1":"right"},
+             "step_mm":0.1,"radius_mm":2,"gap_mm":0.1}
+}

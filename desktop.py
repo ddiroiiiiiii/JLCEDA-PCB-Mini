@@ -30,9 +30,11 @@ def compute(mode, options, out):
     if options.get("limit"):
         cfg.setdefault("selection",dict(builtin=True,smaller_only=True))["limit_mm"] = positive(float(options["limit"]))
     if options.get("radius"):
-        if "layout" not in cfg:
-            raise ValueError("移动半径需要包含 layout 的配置，请先选择布局样例或配置")
-        cfg["layout"]["radius_mm"] = positive(float(options["radius"]))
+        keys = [name for name in ("layout","optimize") if name in cfg]
+        if not keys:
+            raise ValueError("移动半径需要布局或自动布局配置")
+        for key in keys:
+            cfg[key]["radius_mm"] = positive(float(options["radius"]))
     if mode == "现场":
         exe = Path(options["cli"])
         if not exe.is_file() or not options["project"].strip():
@@ -68,7 +70,7 @@ def compute(mode, options, out):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("JLCEDA-PCB-Mini  1.1   ·   PCB 小型化复核")
+        root.title("JLCEDA-PCB-Mini  1.2   ·   PCB 小型化复核")
         root.configure(bg="#eff4f6")
         root.minsize(780,655)
         root.option_add("*Font", ("Microsoft YaHei UI",10))
@@ -109,8 +111,8 @@ class App:
         self.sample = ttk.Button(tools,text="运行三个演示案例",command=lambda:self.run(True))
         self.sample.pack(side="left",padx=10)
         self.pick = ttk.Combobox(tools, state="readonly", width=13,
-                                  values=("布局","器件","引脚与走线","分支路径","缩板对照"))
-        self.pick.current(4)
+                                  values=("布局","器件","引脚与走线","分支路径","缩板对照","自动布局"))
+        self.pick.current(5)
         self.pick.pack(side="left", padx=4)
         ttk.Button(tools,text="填入样例",command=self.fill).pack(side="left")
         self.status = tk.StringVar(value="首次使用可直接运行演示。结果保存在程序目录的 private 文件夹。")
@@ -139,12 +141,13 @@ class App:
             ("traces.json","","nets.json","","","检查 2、3 脚错配和参考地投影。"),
             ("branches.json","","paths.json","","","比较跨串阻的两条实际铜线路径。"),
             ("compact.json","","shrink.json","","","先试 18 mm，再将目标改为 19.5 mm，对比三种裁切方式。"),
+            ("movable.json","","optimize.json","","2","18 mm 目标下先运行，再将半径改成 0.5 mm 重试。"),
         )[self.pick.current()]
         for key,name in (("snapshot",source),("sheet",sheet),("config",config)):
             self.fields[key].set(str(BASE/name) if name else "")
         self.fields["limit"].set(limit)
         self.fields["radius"].set(radius)
-        self.fields["width"].set("18" if config=="shrink.json" else "")
+        self.fields["width"].set("18" if config in ("shrink.json","optimize.json") else "")
         self.status.set("已填入模拟样例，点击运行复核。"+hint)
 
     def run(self, demo=False):
@@ -194,11 +197,14 @@ if __name__ == "__main__":
         app = App(root)
         app.fill()
         target = Path(sys.argv[2]).resolve()
-        for i,name in enumerate(("sample","select","signals","branches","shrink")):
+        for i,name in enumerate(("sample","select","signals","branches","shrink","optimize")):
             app.pick.current(i)
             app.fill()
             opts = {k:v.get() for k,v in app.fields.items()}
             compute("快照",opts,target/name)
+            if i==5:
+                opts["radius"]="0.5"
+                compute("快照",opts,target/"limited")
             if i<2:
                 opts["limit" if i else "radius"] = ".75" if i else ".25"
                 compute("快照",opts,target/(name+"-changed"))
