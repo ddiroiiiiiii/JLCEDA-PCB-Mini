@@ -119,3 +119,7 @@ J1 的 2、3 脚错配，5 脚待核实；DP 投影穿越参考地缺口，DM �
 `python -B review.py private/board.json examples/mlcc.json --out private/selection01`
 
 [三星电机 MLCC 规格表](catalog/mlcc.csv) 收录 9 个订货号。报告在原件和候选行均链接至厂商产品页。数据核对日期 2026-12-20，长宽为标称值，最大厚度含正公差。builtin 启用该表，同名自定义 catalog 条目会覆盖内置项。smaller_only 过滤已知本体面积没有减少的候选。未录入型号保留未知；不核算有效容量、库存、焊接余量或低噪声结构兼容性。
+
+## v0.7.0 · 布局可视化
+
+运行 demo.py，打开输出中的 03-layout.html 对比原位置与三组平移。04-radius.html 给出无解时的原位和冲突清单。平移量以板坐标为准，虚线为原位置。现场使用 --review 加入 layout 时也会绘制对照图。

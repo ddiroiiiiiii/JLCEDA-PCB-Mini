@@ -35,7 +35,10 @@ def main():
     from demo_index import index
     cases = list(scenarios())
     for name, sections in cases:
-        (folder/(name+".html")).write_text(render(sections),encoding="utf8")
+        page = render(sections)
+        if name.startswith(("03","04")):
+            page = render(sections,read_json(BASE/"notch.json"),read_json(BASE/"layout.json"))
+        (folder/(name+".html")).write_text(page,encoding="utf8")
         (folder/(name+".json")).write_text(json.dumps(sections,ensure_ascii=False,indent=2),encoding="utf8")
         if name.startswith(("01","02")):
             msg = "  ".join(f"{r[1]} {r[2]}" for r in sections[0][3])

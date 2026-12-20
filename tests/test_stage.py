@@ -15,3 +15,16 @@ class CatalogTests(unittest.TestCase):
         rows = selection(b,dict(builtin=True,limit_mm=1,smaller_only=True))[0][3]
         self.assertTrue(all(row[5]>0 for row in rows))
         self.assertEqual(rows[0][1], "CL05B104KB5NNNC")
+
+class LayoutViewTests(unittest.TestCase):
+    def test_views(self):
+        from pathlib import Path
+        from review import render, review, read_json
+        root = Path(__file__).resolve().parents[1]/"examples"
+        raw, cfg = [read_json(root/f) for f in ("notch.json","layout.json")]
+        cfg["layout"]["zones"][0]["name"] = "<H1>"
+        page = render(review(raw,cfg),raw,cfg)
+        self.assertEqual(page.count("<svg "),4)
+        self.assertIn("&lt;H1&gt;",page)
+        cfg["layout"]["radius_mm"] = .25
+        self.assertEqual(render(review(raw,cfg),raw,cfg).count("<svg "),1)

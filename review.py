@@ -16,9 +16,12 @@ def cell(value):
     return f'<td class="{color}">{s}</td>'
 
 
-def render(sections):
+def render(sections, raw=None, config=None):
     chunks = []
     for title, note, headers, rows in sections:
+        if title == "平移候选" and raw is not None and config and "layout" in config:
+            from layout_view import diagrams
+            chunks.append(diagrams(analyze(raw),config["layout"],rows))
         head = "".join(f"<th>{escape(x)}</th>" for x in headers)
         body = "".join("<tr>"+"".join(map(cell,row))+"</tr>" for row in rows)
         if not rows:
@@ -66,9 +69,10 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     try:
-        sections = review(read_json(args.snapshot), read_json(args.config),
+        raw, cfg = read_json(args.snapshot), read_json(args.config)
+        sections = review(raw, cfg,
                           placements(args.placement) if args.placement else None)
-        html = render(sections)
+        html = render(sections,raw,cfg)
         data = json.dumps(sections, ensure_ascii=False, allow_nan=False, indent=2)
         args.out.mkdir(parents=True, exist_ok=False)
         (args.out/"review.html").write_text(html, encoding="utf8")

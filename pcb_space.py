@@ -157,7 +157,7 @@ def main():
         if args.review:
             from review import review, render as render_review
             sections = review(raw, cfg, sheet)
-            extra_html = render_review(sections)
+            extra_html = render_review(sections,raw,cfg)
             extra_data = json.dumps(sections, ensure_ascii=False, indent=2, allow_nan=False)
         from space_report import render
         html = render(report)
