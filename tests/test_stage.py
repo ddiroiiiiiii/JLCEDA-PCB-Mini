@@ -1,0 +1,17 @@
+import unittest
+from selection import builtin, compare, selection
+
+
+class CatalogTests(unittest.TestCase):
+    def test_limits(self):
+        c = builtin()
+        self.assertEqual(len(c), 9)
+        self.assertEqual(compare(c["CL10A475KP8NNNC"], c["CL05A475KP5NRNC"], .65)[0],"改焊盘")
+        self.assertEqual(compare(c["CL10A106KP8NNNC"], c["CL05A106MP9NUB3"], 1)[0],"排除")
+        self.assertIn("额定电压",compare(c["CL05A105KA5NQNC"],c["CL03A105MQ3NSNC"],1)[1])
+
+    def test_smaller(self):
+        b = {"parts":[dict(device="CL10B104KB8NNNC", area=3, ref="C", footprint="0603")]}
+        rows = selection(b,dict(builtin=True,limit_mm=1,smaller_only=True))[0][3]
+        self.assertTrue(all(row[5]>0 for row in rows))
+        self.assertEqual(rows[0][1], "CL05B104KB5NNNC")

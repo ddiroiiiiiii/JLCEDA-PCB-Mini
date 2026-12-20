@@ -113,3 +113,9 @@ J1 的 2、3 脚错配，5 脚待核实；DP 投影穿越参考地缺口，DM �
 - routing.priority 给出网络顺序，advice 提供每条网的复核建议。pairs 不给 limit_mm 只报告数值。按直段中心线求和，不还原端到端路径、分支或过孔长度。不能用于判定阻抗或电气连通性。
 - forbidden 的 box 使用 mm，layer 为走线层编号或 *。按带宽度的直段检查，过孔只核对全层禁区。ground 以走线层号为键，填写已确认参考地在该层上的投影轮廓及矩形缺口。未提供时均显示未知。覆盖并不证明回流连续。
 - 实板可在同一 JSON 中合并 selection、layout、fpc、routing。给上文 pcb_space.py 命令追加 `--review 复核配置.json` 即可同时生成空间图与复核表。现场包含 routing 时自动采集铜层，离线使用的快照需提前采集铜层。请勿提交现场配置、快照与真实分析结果。
+
+## v0.6.0 · 本地 MLCC 目录
+
+`python -B review.py private/board.json examples/mlcc.json --out private/selection01`
+
+[三星电机 MLCC 规格表](catalog/mlcc.csv) 收录 9 个订货号。报告在原件和候选行均链接至厂商产品页。数据核对日期 2026-12-20，长宽为标称值，最大厚度含正公差。builtin 启用该表，同名自定义 catalog 条目会覆盖内置项。smaller_only 过滤已知本体面积没有减少的候选。未录入型号保留未知；不核算有效容量、库存、焊接余量或低噪声结构兼容性。

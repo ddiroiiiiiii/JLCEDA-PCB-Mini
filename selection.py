@@ -1,5 +1,29 @@
 """Evidence-based candidate comparison. Dimensions in mm, limits inclusive."""
 from pcb_mini import number
+from pathlib import Path
+import csv
+
+
+def builtin():
+    table = {}
+    with Path(__file__).with_name("catalog").joinpath("mlcc.csv").open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            code = row["mpn"]
+            if code in table:
+                raise ValueError("规格库型号重复")
+            table[code] = dict(
+                function="MLCC", footprint=row["size"],
+                pins={"1":"端子","2":"端子"},
+                length=float(row["length_mm"]), width=float(row["width_mm"]),
+                height_max=float(row["height_max_mm"]),
+                exact={"容量_uF":float(row["cap_uF"]), "温度特性":row["dielectric"]},
+                min={"额定电压_V":float(row["rated_V"])},
+                max={"容差_%":float(row["tolerance_pct"])},
+                source=f"https://product.samsungsem.com/mlcc/{code[:-1]}.do")
+    return table
+
+
+
 
 
 def positive(value):
@@ -54,7 +78,10 @@ def compare(old, new, limit):
 
 
 def selection(board, config):
-    catalog = config["catalog"]
+    catalog = builtin() if config.get("builtin") is True else {}
+    catalog.update(config.get("catalog", {}))
+    if not catalog:
+        raise ValueError("规格目录为空")
     limit = positive(config["limit_mm"])
     rows, ranked, matched = [], [], 0
     for p in sorted(board["parts"], key=lambda x: -x["area"]):
@@ -63,7 +90,7 @@ def selection(board, config):
         height = old.get("height_max") if old else None
         state = ("未知" if height is None else
                  "超高" if positive(height) > limit else "限高内")
-        ranked.append([p["ref"], mpn, p["footprint"], round(p["area"], 4), height, state])
+        ranked.append([p["ref"], mpn, p["footprint"], round(p["area"], 4), height, state, old.get("source") if old else None])
         if not old:
             continue
         matched += 1
@@ -74,6 +101,8 @@ def selection(board, config):
             delta = None
             if all(s.get(k) for k in ("length", "width") for s in (old, new)):
                 delta = round(area(old) - area(new), 5)
+            if config.get("smaller_only") and delta is not None and delta <= 0:
+                continue
             rows.append([p["ref"], code, status, reason, new.get("height_max"),
                          delta, new.get("source")])
     order = ["同封装候选", "改焊盘", "调整接线", "待核实", "排除"]
@@ -82,4 +111,4 @@ def selection(board, config):
         ("候选比较", f"限高 {limit:g} mm · 匹配 {matched}/{len(ranked)} 件。正值为标称本体面积节省，不等同于板面积。仅比较已列参数，需复核偏压、温升、实际电气性能和焊盘。",
          ["位号","候选","判定","依据","最大高 mm","节省 mm²","来源"], rows),
         ("器件清单", "按现有包围盒面积降序。高度为本体上限，不含装配余量。",
-         ["位号","型号","封装","包围盒 mm²","最大高 mm","高度"], ranked)]
+         ["位号","型号","封装","包围盒 mm²","最大高 mm","高度","原件来源"], ranked)]
