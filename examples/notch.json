@@ -1,0 +1,10 @@
+{
+  "unit": "mil",
+  "outline": {"source": "polygon", "points": [[0,0],[800,0],[800,600],[500,600],[500,450],[300,450],[300,600],[0,600]]},
+  "components": [
+    {"designator":"U1","device":"Demo MCU","x":250,"y":220,"rotation":0,"layer":1,"bbox":{"minX":150,"minY":120,"maxX":350,"maxY":320}},
+    {"designator":"C1","x":370,"y":290,"rotation":90,"layer":1,"bbox":{"minX":330,"minY":270,"maxX":410,"maxY":310}},
+    {"designator":"J1","x":400,"y":450,"rotation":0,"layer":2,"bbox":{"minX":250,"minY":400,"maxX":550,"maxY":500}},
+    {"designator":"R1","x":250,"y":220,"rotation":0,"layer":2,"bbox":{"minX":190,"minY":190,"maxX":310,"maxY":250}}
+  ]
+}

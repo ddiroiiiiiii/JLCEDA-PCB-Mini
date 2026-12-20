@@ -11,3 +11,8 @@ __pycache__/
 .venv/
 .codex/
 .agents/
+.easyeda/
+**/board.json
+**/placement.csv
+**/analysis.json
+**/report.html

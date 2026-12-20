@@ -1,0 +1,5 @@
+Designator,Footprint,Layer,Rotation,Ref X,Ref Y
+U1,QFN-DEMO,T,0,6.35mm,5.588mm
+C1,C-DEMO,T,90,9.398mm,7.366mm
+J1,FPC-DEMO,B,0,10.16mm,11.43mm
+R1,R-DEMO,B,0,6.35mm,5.588mm
