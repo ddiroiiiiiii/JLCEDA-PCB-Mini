@@ -1,0 +1,214 @@
+{
+  "outline": {
+    "points": [
+      [
+        0,
+        0
+      ],
+      [
+        600,
+        0
+      ],
+      [
+        600,
+        300
+      ],
+      [
+        0,
+        300
+      ]
+    ]
+  },
+  "components": [
+    {
+      "designator": "J1",
+      "x": 50,
+      "y": 100,
+      "rotation": 0,
+      "layer": 1,
+      "bbox": {
+        "minX": 40,
+        "maxX": 60,
+        "minY": 90,
+        "maxY": 170
+      },
+      "pads": [
+        {
+          "layer": 1,
+          "padNumber": "1",
+          "x": 50,
+          "y": 100,
+          "net": "P"
+        },
+        {
+          "layer": 1,
+          "padNumber": "2",
+          "x": 50,
+          "y": 160,
+          "net": "N"
+        }
+      ]
+    },
+    {
+      "designator": "R1",
+      "x": 300,
+      "y": 100,
+      "rotation": 0,
+      "layer": 1,
+      "bbox": {
+        "minX": 290,
+        "maxX": 310,
+        "minY": 90,
+        "maxY": 110
+      },
+      "pads": [
+        {
+          "layer": 1,
+          "padNumber": "1",
+          "x": 290,
+          "y": 100,
+          "net": "P"
+        },
+        {
+          "layer": 1,
+          "padNumber": "2",
+          "x": 310,
+          "y": 100,
+          "net": "PP"
+        }
+      ]
+    },
+    {
+      "designator": "R2",
+      "x": 300,
+      "y": 180,
+      "rotation": 0,
+      "layer": 1,
+      "bbox": {
+        "minX": 290,
+        "maxX": 310,
+        "minY": 170,
+        "maxY": 190
+      },
+      "pads": [
+        {
+          "layer": 1,
+          "padNumber": "1",
+          "x": 290,
+          "y": 180,
+          "net": "N"
+        },
+        {
+          "layer": 1,
+          "padNumber": "2",
+          "x": 310,
+          "y": 180,
+          "net": "NN"
+        }
+      ]
+    },
+    {
+      "designator": "U1",
+      "x": 550,
+      "y": 100,
+      "rotation": 0,
+      "layer": 1,
+      "bbox": {
+        "minX": 540,
+        "maxX": 560,
+        "minY": 90,
+        "maxY": 170
+      },
+      "pads": [
+        {
+          "layer": 1,
+          "padNumber": "1",
+          "x": 550,
+          "y": 100,
+          "net": "PP"
+        },
+        {
+          "layer": 1,
+          "padNumber": "2",
+          "x": 550,
+          "y": 160,
+          "net": "NN"
+        }
+      ]
+    }
+  ],
+  "copper": {
+    "availability": {
+      "routing": "available",
+      "vias": "available"
+    },
+    "arcs": [],
+    "arcsAvailable": true,
+    "vias": [],
+    "lines": [
+      {
+        "layer": 1,
+        "net": "P",
+        "startX": 50,
+        "startY": 100,
+        "endX": 290,
+        "endY": 100,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "P",
+        "startX": 160,
+        "startY": 100,
+        "endX": 160,
+        "endY": 40,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "PP",
+        "startX": 310,
+        "startY": 100,
+        "endX": 550,
+        "endY": 100,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "N",
+        "startX": 50,
+        "startY": 160,
+        "endX": 50,
+        "endY": 180,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "N",
+        "startX": 50,
+        "startY": 180,
+        "endX": 290,
+        "endY": 180,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "NN",
+        "startX": 310,
+        "startY": 180,
+        "endX": 550,
+        "endY": 180,
+        "lineWidth": 5
+      },
+      {
+        "layer": 1,
+        "net": "NN",
+        "startX": 550,
+        "startY": 180,
+        "endX": 550,
+        "endY": 160,
+        "lineWidth": 5
+      }
+    ]
+  }
+}

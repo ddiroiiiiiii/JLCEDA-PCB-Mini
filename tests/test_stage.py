@@ -28,3 +28,35 @@ class LayoutViewTests(unittest.TestCase):
         self.assertIn("&lt;H1&gt;",page)
         cfg["layout"]["radius_mm"] = .25
         self.assertEqual(render(review(raw,cfg),raw,cfg).count("<svg "),1)
+
+class PathsTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        from review import read_json
+        root = Path(__file__).resolve().parents[1]/"examples"
+        self.board = read_json(root/"branches.json")
+        self.cfg = read_json(root/"paths.json")
+
+    def row(self):
+        from review import review
+        return review(self.board,self.cfg)[0][3][0]
+
+    def test_branch(self):
+        self.assertEqual(self.row()[2::2],[12.192,13.208])
+        self.assertEqual(self.row()[-1],1.016)
+
+    def test_unknown(self):
+        del self.board["copper"]["vias"]
+        self.assertIsNone(self.row()[-1])
+
+    def test_disconnected(self):
+        self.board["copper"]["lines"][0]["endX"] -= 2
+        self.assertIsNone(self.row()[-1])
+
+    def test_broken_series(self):
+        self.cfg["paths"][0]["positive"][2]="R2.2"
+        self.assertIsNone(self.row()[-1])
+
+    def test_via(self):
+        self.board["copper"]["vias"].append({"net":"P"})
+        self.assertIsNone(self.row()[2])

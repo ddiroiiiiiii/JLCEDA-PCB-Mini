@@ -148,7 +148,7 @@ def main():
     try:
         cfg = read_json(args.review) if args.review else {}
         if args.live:
-            snapshot, table = capture(args.live, args.project, args.out, "routing" in cfg)
+            snapshot, table = capture(args.live, args.project, args.out, "routing" in cfg or "paths" in cfg)
         else:
             snapshot, table = args.snapshot, args.placement
         raw = read_json(snapshot)

@@ -56,6 +56,9 @@ def review(raw, config, table=None):
     if "routing" in config:
         from nets import routing
         sections.extend(routing(raw, config["routing"]))
+    if "paths" in config:
+        from paths_review import paths
+        sections.append(paths(raw, config["paths"]))
     if not sections:
         raise ValueError("未指定检查项目")
     return sections
