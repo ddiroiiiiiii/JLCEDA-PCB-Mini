@@ -44,6 +44,9 @@ def review(raw, config, table=None):
     sections = []
     if "selection" in config:
         sections.extend(selection(board, config["selection"]))
+    if "layout" in config:
+        from layout_review import layout
+        sections.extend(layout(board, raw, config["layout"]))
     if not sections:
         raise ValueError("未指定检查项目")
     return sections

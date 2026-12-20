@@ -25,3 +25,27 @@ class Selection(unittest.TestCase):
     def test_evidence(self):
         self.cfg["selection"]["catalog"]["M1"].pop("source")
         self.assertIn("缺少规格来源", render(review(self.data, self.cfg)))
+
+class Layout(unittest.TestCase):
+    def setUp(self):
+        self.cfg = read_json(BASE/"layout.json")
+        self.data = read_json(BASE/"notch.json")
+
+    def test_clearance(self):
+        original, options = review(self.data, self.cfg)
+        self.assertIn(["C1","U1","冲突"], original[3])
+        self.assertTrue(any("H1" in r[0] for r in original[3]))
+        self.assertEqual(len(options[3]), 3)
+
+    def test_locked(self):
+        self.data["components"][1]["locked"] = True
+        with self.assertRaises(ValueError):
+            review(self.data, self.cfg)
+
+    def test_infeasible(self):
+        self.cfg["layout"]["radius_mm"] = .25
+        self.assertFalse(review(self.data, self.cfg)[1][3])
+
+    def test_attached(self):
+        self.cfg["layout"]["zones"] = [{"name":"开盖","owner":"C1","box":[5,4,7,6]}]
+        self.assertIn(["开盖","U1","冲突"], review(self.data, self.cfg)[0][3])

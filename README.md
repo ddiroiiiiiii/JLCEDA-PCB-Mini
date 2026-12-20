@@ -82,3 +82,11 @@ python -B pcb_space.py --live (Get-Command easyeda).Source --project "你的工�
 模拟 U1 限高 1 mm。M1 同封装、M2 改焊盘可减少 16 mm² 标称本体面积、M3 要调整接线、M4 电压不足、M5 资料缺失。将 limit_mm 改为 0.75 后仅 M3 通过已列参数。
 
 按 device 精确匹配 catalog，使用相同 function 分组。exact 要求相等，min 表示候选值不得低于原件，max 表示不得高于原件。参数名需含相同单位。pins 为脚号到功能的映射，footprint 为封装标识，length、width 是标称本体尺寸，height_max 是最大本体厚度，均用毫米。source 填写厂商规格链接或出处。仅供预筛，未列参数、封装图、有效电容量和板级性能须另行核实。示例型号与引脚均为虚构。
+
+## v0.3.0 · 布局方案比较
+
+`python -B review.py examples/notch.json examples/layout.json --out temp/layout`
+
+模拟 C1 与 U1、H1 冲突。保留 0.1 mm 包围盒间距，最近候选为向右 0.75 mm、向下 1.25 mm。将 radius_mm 改为 0.25 再换目录运行，预期无解。
+
+move 指定同移位号，其他器件保持固定。fixed 可显式保护接口；锁定件不允许移动。step_mm 给定平移网格，radius_mm 限制欧氏位移。zones 中 box 为左、下、右、上，hole 为圆心 X、Y、半径。均使用 PCB 原点、毫米、向上为正。side 可为 T、B 或 *。owner 指定随动器件，预留区允许与其所属器件相交。以用户提供的包络近似插拔、开盖和弯折空间。不检查固定件之间的既有冲突，不改变 PCB。

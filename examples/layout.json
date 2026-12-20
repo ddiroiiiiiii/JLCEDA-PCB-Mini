@@ -1,0 +1,9 @@
+{"layout":{
+  "move":["C1"], "fixed":["U1","J1"], "clearance_mm":0.1,
+  "step_mm":0.25,"radius_mm":3,
+  "zones":[
+    {"name":"安装孔 H1","hole":[10.8,7.4,0.45]},
+    {"name":"FPC 开盖","side":"T","owner":"J1","box":[8,8.4,14,11]},
+    {"name":"USB 插拔预留","side":"T","box":[14,0,20,7]}
+  ]
+}}
