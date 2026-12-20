@@ -9,6 +9,8 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 import webbrowser
 
+from board_view import BoardView
+from tkinter import messagebox
 from demo import generate, BASE
 from pcb_space import read_json, placements, analyze, capture
 from review import review, render
@@ -73,7 +75,7 @@ def compute(mode, options, out):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("JLCEDA-PCB-Mini  1.3   ·   PCB 小型化复核")
+        root.title("JLCEDA-PCB-Mini  1.4   ·   PCB 小型化复核")
         root.configure(bg="#eff4f6")
         root.minsize(780,655)
         root.option_add("*Font", ("Microsoft YaHei UI",10))
@@ -186,6 +188,14 @@ class App:
         Thread(target=worker,daemon=True).start()
         self.root.after(100,self.poll)
 
+    def preview(self, folder):
+        try:
+            board = read_json(folder/"report.json")
+            sections = read_json(folder/"review.json") if (folder/"review.json").exists() else []
+            return BoardView(self.root,board,sections)
+        except (OSError,ValueError,KeyError,TypeError) as exc:
+            messagebox.showerror("无法预览",str(exc),parent=self.root)
+
     def poll(self):
         try:
             msg, self.files = self.queue.get_nowait()
@@ -199,6 +209,8 @@ class App:
             label={"consistency":"查看一致性报告","index":"打开演示首页","report":"查看双面图","review":"查看复核表"}[f.stem]
             ttk.Button(self.links,text=label,command=lambda p=f:webbrowser.open(p.as_uri())).pack(side="left",padx=4)
         if self.files:
+            if any(f.stem=="report" for f in self.files):
+                ttk.Button(self.links,text="交互板图",command=lambda:self.preview(self.files[0].parent)).pack(side="left",padx=4)
             def open_folder():
                 import os
                 if sys.platform == "win32":
@@ -220,6 +232,16 @@ if __name__ == "__main__":
             app.fill()
             opts = {k:v.get() for k,v in app.fields.items()}
             compute("快照",opts,target/name)
+            view = app.preview(target/name)
+            view.withdraw()
+            if i==5:
+                view.ref.set("j1")
+                view.locate()
+                assert view.moves[("J1","T")] == (-1,0) and "18.685" in view.info.get()
+                view.after_move.set(False)
+                view.draw()
+                assert "19.685" in view.info.get()
+            view.destroy()
             if i==5:
                 opts["radius"]="0.5"
                 compute("快照",opts,target/"limited")
