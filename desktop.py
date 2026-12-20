@@ -25,6 +25,8 @@ def compute(mode, options, out):
     cfg = read_json(Path(options["config"])) if options.get("config") else {}
     if not isinstance(cfg, dict):
         raise ValueError("复核配置必须是 JSON 对象")
+    if options.get("width"):
+        cfg.setdefault("shrink",{})["width_mm"] = positive(float(options["width"]))
     if options.get("limit"):
         cfg.setdefault("selection",dict(builtin=True,smaller_only=True))["limit_mm"] = positive(float(options["limit"]))
     if options.get("radius"):
@@ -35,7 +37,7 @@ def compute(mode, options, out):
         exe = Path(options["cli"])
         if not exe.is_file() or not options["project"].strip():
             raise ValueError("请选择可信的 easyeda 程序并填写已打开的工程名")
-        source, sheet = capture(exe, options["project"].strip(), out, bool({"paths","routing"} & cfg.keys()))
+        source, sheet = capture(exe, options["project"].strip(), out, bool({"paths","routing","shrink"} & cfg.keys()))
     elif mode == "快照":
         source = Path(options["snapshot"])
         if not source.is_file():
@@ -55,6 +57,10 @@ def compute(mode, options, out):
     for name,(html,records) in pages.items():
         (out/(name+".html")).write_text(html, encoding="utf8")
         (out/(name+".json")).write_text(json.dumps(records,ensure_ascii=False,indent=2,allow_nan=False),encoding="utf8")
+    if "shrink" in cfg:
+        pages = {"review":pages["review"], "report":pages["report"]}
+        return ("缩板对照已生成 · 复核表展示目标板宽，双面图保留原始板框",
+                [out/(n+".html") for n in pages])
     return (f"{len(board['parts'])} 个器件   /   板边待复核 {board['outside']} 件   /   同面重叠 {board['pairs']} 对",
             [out/(n+".html") for n in pages])
 
@@ -62,9 +68,9 @@ def compute(mode, options, out):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("JLCEDA-PCB-Mini  1.0   ·   PCB 小型化复核")
+        root.title("JLCEDA-PCB-Mini  1.1   ·   PCB 小型化复核")
         root.configure(bg="#eff4f6")
-        root.minsize(760,615)
+        root.minsize(780,655)
         root.option_add("*Font", ("Microsoft YaHei UI",10))
         bar = tk.Frame(root,bg="#103047",padx=26,pady=18)
         bar.pack(fill="x")
@@ -92,6 +98,7 @@ class App:
         self.field(common,0,"config","复核配置（可选）","*.json")
         self.field(common,1,"limit","覆盖限高 mm")
         self.field(common,2,"radius","覆盖移动半径 mm")
+        self.field(common,3,"width","目标板宽 mm")
         self.fields["limit"].set("")
         tk.Label(box,text="输入值仅覆盖本次运行，留空沿用配置。没有选型配置时填写限高可启用内置目录。",fg="#435968",bg="white").pack(anchor="w")
         tools = tk.Frame(box,bg="white")
@@ -102,8 +109,8 @@ class App:
         self.sample = ttk.Button(tools,text="运行三个演示案例",command=lambda:self.run(True))
         self.sample.pack(side="left",padx=10)
         self.pick = ttk.Combobox(tools, state="readonly", width=13,
-                                  values=("布局","器件","引脚与走线","分支路径"))
-        self.pick.current(0)
+                                  values=("布局","器件","引脚与走线","分支路径","缩板对照"))
+        self.pick.current(4)
         self.pick.pack(side="left", padx=4)
         ttk.Button(tools,text="填入样例",command=self.fill).pack(side="left")
         self.status = tk.StringVar(value="首次使用可直接运行演示。结果保存在程序目录的 private 文件夹。")
@@ -130,12 +137,14 @@ class App:
             ("notch.json","notch.csv","layout.json","","3","把半径从 3 改为 0.25 mm，比较可行位移。"),
             ("notch.json","notch.csv","select.json","1","","把限高从 1 改为 0.75 mm，比较候选器件。"),
             ("traces.json","","nets.json","","","检查 2、3 脚错配和参考地投影。"),
-            ("branches.json","","paths.json","","","比较跨串阻的两条实际铜线路径。")
+            ("branches.json","","paths.json","","","比较跨串阻的两条实际铜线路径。"),
+            ("compact.json","","shrink.json","","","先试 18 mm，再将目标改为 19.5 mm，对比三种裁切方式。"),
         )[self.pick.current()]
         for key,name in (("snapshot",source),("sheet",sheet),("config",config)):
             self.fields[key].set(str(BASE/name) if name else "")
         self.fields["limit"].set(limit)
         self.fields["radius"].set(radius)
+        self.fields["width"].set("18" if config=="shrink.json" else "")
         self.status.set("已填入模拟样例，点击运行复核。"+hint)
 
     def run(self, demo=False):
@@ -185,7 +194,7 @@ if __name__ == "__main__":
         app = App(root)
         app.fill()
         target = Path(sys.argv[2]).resolve()
-        for i,name in enumerate(("sample","select","signals","branches")):
+        for i,name in enumerate(("sample","select","signals","branches","shrink")):
             app.pick.current(i)
             app.fill()
             opts = {k:v.get() for k,v in app.fields.items()}

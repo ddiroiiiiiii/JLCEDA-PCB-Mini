@@ -18,6 +18,10 @@ def cell(value):
 
 def render(sections, raw=None, config=None):
     chunks = []
+    if config and "shrink" in config and raw is not None:
+        from shrink import picture, evaluate
+        board = analyze(raw)
+        chunks.append(picture(board, evaluate(raw,board,config["shrink"])))
     for title, note, headers, rows in sections:
         if title == "平移候选" and raw is not None and config and "layout" in config:
             from layout_view import diagrams
@@ -45,6 +49,9 @@ td,th{padding:9px 12px;border-bottom:1px solid #e6ecf0}tr:hover{background:#f3fa
 def review(raw, config, table=None):
     board = analyze(raw, table)
     sections = []
+    if "shrink" in config:
+        from shrink import evaluate, sections as shrink_sections
+        sections.extend(shrink_sections(evaluate(raw,board,config["shrink"])))
     if "selection" in config:
         sections.extend(selection(board, config["selection"]))
     if "layout" in config:
