@@ -74,3 +74,11 @@ python -B pcb_space.py --live (Get-Command easyeda).Source --project "你的工�
 详见[目标验收表与接入计划](docs/acceptance.md)。
 
 #嘉立创EDA AI生态热身赛
+
+## v0.2.0 · 器件筛选
+
+安装依赖后执行 `python -B review.py examples/notch.json examples/select.json --out temp/selection`。打开生成的 review.html，另有相同内容的 review.json。每次选择新目录。分析命令退出码 0 表示报告已生成，具体问题见报告，2 表示输入失败。
+
+模拟 U1 限高 1 mm。M1 同封装、M2 改焊盘可减少 16 mm² 标称本体面积、M3 要调整接线、M4 电压不足、M5 资料缺失。将 limit_mm 改为 0.75 后仅 M3 通过已列参数。
+
+按 device 精确匹配 catalog，使用相同 function 分组。exact 要求相等，min 表示候选值不得低于原件，max 表示不得高于原件。参数名需含相同单位。pins 为脚号到功能的映射，footprint 为封装标识，length、width 是标称本体尺寸，height_max 是最大本体厚度，均用毫米。source 填写厂商规格链接或出处。仅供预筛，未列参数、封装图、有效电容量和板级性能须另行核实。示例型号与引脚均为虚构。

@@ -1,0 +1,10 @@
+{
+ "selection":{"limit_mm":1.0,"catalog":{
+  "Demo MCU":{"function":"控制器","source":"模拟原件","length":5,"width":5,"height_max":1.4,"exact":{"逻辑":"A"},"min":{"电压_V":3.3},"pins":{"1":"V","2":"G"},"footprint":"D5"},
+  "M1":{"function":"控制器","source":"模拟规格一","length":5,"width":5,"height_max":0.9,"exact":{"逻辑":"A"},"min":{"电压_V":3.3},"pins":{"1":"V","2":"G"},"footprint":"D5"},
+  "M2":{"function":"控制器","source":"模拟规格二","length":3,"width":3,"height_max":0.8,"exact":{"逻辑":"A"},"min":{"电压_V":3.6},"pins":{"1":"V","2":"G"},"footprint":"D3"},
+  "M3":{"function":"控制器","source":"模拟规格三","length":3,"width":3,"height_max":0.7,"exact":{"逻辑":"A"},"min":{"电压_V":3.3},"pins":{"2":"V","1":"G"},"footprint":"D3"},
+  "M4":{"function":"控制器","source":"模拟规格四","height_max":0.7,"exact":{"逻辑":"A"},"min":{"电压_V":1.8}},
+  "M5":{"function":"控制器","source":"模拟规格五"}
+ }}
+}
