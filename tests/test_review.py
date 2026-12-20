@@ -77,3 +77,15 @@ class Network(unittest.TestCase):
     def test_missing_pin(self):
         self.cfg["fpc"]["expected"]["6"] = "RESET"
         self.assertEqual(review(self.data, self.cfg)[0][3][-1][-1],"缺脚")
+
+class Reproduction(unittest.TestCase):
+    def test_variants(self):
+        from demo import scenarios
+        a,b,c,d,e,f = [sections for name,sections in scenarios()]
+        self.assertEqual(a[0][3][0][1], "M1")
+        self.assertEqual(b[0][3][0][1], "M3")
+        self.assertEqual(c[1][3][0][1:3], [.75,-1.25])
+        self.assertFalse(d[1][3])
+        self.assertEqual(sum(p[-1]=="错配" for p in e[0][3]), 2)
+        self.assertFalse(any(p[-1]=="错配" for p in f[0][3]))
+        self.assertEqual(e[2], f[2])
