@@ -21,3 +21,8 @@ review.json
 /build/
 /dist/
 /*.spec
+*.epro2
+*.epru
+!examples/audit.epru
+consistency.html
+consistency.json

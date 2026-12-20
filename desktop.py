@@ -19,6 +19,9 @@ ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resol
 
 
 def compute(mode, options, out):
+    if mode == "一致性":
+        from consistency import export
+        return export(Path(options["archive"]),out)
     if mode == "演示":
         generate(out)
         return "三个场景、六份报告已生成", [out/"index.html"]
@@ -70,7 +73,7 @@ def compute(mode, options, out):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("JLCEDA-PCB-Mini  1.2   ·   PCB 小型化复核")
+        root.title("JLCEDA-PCB-Mini  1.3   ·   PCB 小型化复核")
         root.configure(bg="#eff4f6")
         root.minsize(780,655)
         root.option_add("*Font", ("Microsoft YaHei UI",10))
@@ -91,18 +94,25 @@ class App:
         live = ttk.Frame(self.tabs,padding=16)
         self.tabs.add(snap,text="   离线快照   ")
         self.tabs.add(live,text="   现场采集   ")
+        audit = ttk.Frame(self.tabs,padding=16)
+        self.tabs.add(audit,text="   原理图与 PCB 一致性   ")
+        self.field(audit,0,"archive","单板工程导出","*.epro2 *.epru")
+        ttk.Button(audit,text="填入一致性样例",command=lambda:self.fields["archive"].set(str(BASE/"audit.epru"))).grid(row=1,column=1,sticky="w")
         self.field(snap,0,"snapshot","PCB 快照","*.json")
         self.field(snap,1,"sheet","贴片表（可选）","*.csv")
         self.field(live,0,"cli","easyeda 程序","*.exe")
         self.field(live,1,"project","活动工程名")
         common = ttk.Frame(box,padding=16)
         common.pack(fill="x")
+        self.common = common
         self.field(common,0,"config","复核配置（可选）","*.json")
         self.field(common,1,"limit","覆盖限高 mm")
         self.field(common,2,"radius","覆盖移动半径 mm")
         self.field(common,3,"width","目标板宽 mm")
         self.fields["limit"].set("")
-        tk.Label(box,text="输入值仅覆盖本次运行，留空沿用配置。没有选型配置时填写限高可启用内置目录。",fg="#435968",bg="white").pack(anchor="w")
+        self.help = tk.Label(box,fg="#435968",bg="white")
+        self.help.pack(anchor="w")
+        self.tabs.bind("<<NotebookTabChanged>>",self.mode_changed)
         tools = tk.Frame(box,bg="white")
         tools.pack(fill="x",pady=12)
         self.start = tk.Button(tools,text="  运行复核  ",bg="#006c62",fg="white",relief="flat",
@@ -120,6 +130,14 @@ class App:
                  justify="left").pack(anchor="w",pady=4)
         self.links = tk.Frame(box,bg="white")
         self.links.pack(fill="x")
+
+    def mode_changed(self,event=None):
+        if self.tabs.index("current")==2:
+            self.common.pack_forget()
+            self.help.configure(text="比较位号、实例和库属性，不替代逐网 DRC。请选择 .epro2 或 .epru。")
+        else:
+            self.common.pack(fill="x",before=self.help)
+            self.help.configure(text="输入值仅覆盖本次运行，留空沿用配置。无选型配置时填限高可启用内置目录。")
 
     def field(self, frame, row, key, name, mask=None):
         frame.columnconfigure(1,weight=1)
@@ -151,7 +169,7 @@ class App:
         self.status.set("已填入模拟样例，点击运行复核。"+hint)
 
     def run(self, demo=False):
-        mode = "演示" if demo else ("快照","现场")[self.tabs.index("current")]
+        mode = "演示" if demo else ("快照","现场","一致性")[self.tabs.index("current")]
         opts = {k:v.get().strip() for k,v in self.fields.items()}
         out = ROOT/"private"/datetime.now().strftime("%Y%m%d-%H%M%S-%f")
         for btn in (self.sample,self.start):
@@ -178,7 +196,7 @@ class App:
         for btn in (self.sample,self.start):
             btn.configure(state="normal")
         for f in self.files:
-            label={"index":"打开演示首页","report":"查看双面图","review":"查看复核表"}[f.stem]
+            label={"consistency":"查看一致性报告","index":"打开演示首页","report":"查看双面图","review":"查看复核表"}[f.stem]
             ttk.Button(self.links,text=label,command=lambda p=f:webbrowser.open(p.as_uri())).pack(side="left",padx=4)
         if self.files:
             def open_folder():
@@ -208,6 +226,7 @@ if __name__ == "__main__":
             if i<2:
                 opts["limit" if i else "radius"] = ".75" if i else ".25"
                 compute("快照",opts,target/(name+"-changed"))
+        compute("一致性",{"archive":BASE/"audit.epru"},target/"consistency")
         compute("演示",{},target/"demo")
         root.destroy()
     else:

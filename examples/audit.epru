@@ -1,0 +1,16 @@
+{"type": "DOCHEAD", "id": "head"}||{"docType": "DEVICE", "uuid": "sample-A"}|
+{"type": "META", "id": "META"}||{"title": "sample-A", "attributes": {"Value": "100nF", "Footprint": "demo-0603", "Supplier Part": "mock-sample-A"}}|
+{"type": "DOCHEAD", "id": "head"}||{"docType": "DEVICE", "uuid": "sample-B"}|
+{"type": "META", "id": "META"}||{"title": "sample-B", "attributes": {"Value": "10nF", "Footprint": "demo-0603", "Supplier Part": "mock-sample-B"}}|
+{"type": "DOCHEAD", "id": "head"}||{"docType": "DEVICE", "uuid": "sample-C"}|
+{"type": "META", "id": "META"}||{"title": "sample-C", "attributes": {"Value": "1uF", "Footprint": "demo-0603", "Supplier Part": "mock-sample-C"}}|
+{"type": "DOCHEAD", "id": "head"}||{"docType": "SCH", "uuid": "S"}|
+{"type": "META", "id": "META"}||{"board": "demo"}|
+{"type": "DOCHEAD", "id": "head"}||{"docType": "SCH_PAGE", "uuid": "P"}|
+{"type": "META", "id": "META"}||{"schematic": "S"}|
+{"type": "COMPONENT", "id": "C1"}||{"attrs": {"Unique ID": "C1-id", "Device": "sample-A", "Designator": "C1", "Value": "100nF"}}|
+{"type": "COMPONENT", "id": "C2"}||{"attrs": {"Unique ID": "C2-id", "Device": "sample-C", "Designator": "C2", "Value": "1uF"}}|
+{"type": "DOCHEAD", "id": "head"}||{"docType": "PCB", "uuid": "B"}|
+{"type": "META", "id": "META"}||{"board": "demo"}|
+{"type": "COMPONENT", "id": "C1"}||{"attrs": {"Unique ID": "C1-id", "Device": "sample-B", "Designator": "C1", "Value": "100nF"}}|
+{"type": "COMPONENT", "id": "C2"}||{"attrs": {"Unique ID": "C2-id", "Device": "sample-C", "Designator": "C2", "Value": "1000nF"}}|
