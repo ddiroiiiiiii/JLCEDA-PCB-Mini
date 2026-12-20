@@ -90,3 +90,14 @@ python -B pcb_space.py --live (Get-Command easyeda).Source --project "你的工�
 模拟 C1 与 U1、H1 冲突。保留 0.1 mm 包围盒间距，最近候选为向右 0.75 mm、向下 1.25 mm。将 radius_mm 改为 0.25 再换目录运行，预期无解。
 
 move 指定同移位号，其他器件保持固定。fixed 可显式保护接口；锁定件不允许移动。step_mm 给定平移网格，radius_mm 限制欧氏位移。zones 中 box 为左、下、右、上，hole 为圆心 X、Y、半径。均使用 PCB 原点、毫米、向上为正。side 可为 T、B 或 *。owner 指定随动器件，预留区允许与其所属器件相交。以用户提供的包络近似插拔、开盖和弯折空间。不检查固定件之间的既有冲突，不改变 PCB。
+
+## v0.4.0 · FPC 与关键走线
+
+`python -B review.py examples/traces.json examples/nets.json --out temp/nets`
+
+J1 的 2、3 脚错配，5 脚待核实；DP 投影穿越参考地缺口，DM 命中 H1。两网总长差 0.508 mm，超过样例自定义阈值 0.25 mm。将 expected 的 2、3 脚对调可消除两项错配。
+
+- fpc.expected 以本板物理脚号为键，值为对应的期望网络。需先按实际排线方向映射对端。省略此表仅清点脚位。
+- routing.priority 给出网络顺序，advice 提供每条网的复核建议。pairs 不给 limit_mm 只报告数值。按直段中心线求和，不还原端到端路径、分支或过孔长度。不能用于判定阻抗或电气连通性。
+- forbidden 的 box 使用 mm，layer 为走线层编号或 *。按带宽度的直段检查，过孔只核对全层禁区。ground 以走线层号为键，填写已确认参考地在该层上的投影轮廓及矩形缺口。未提供时均显示未知。覆盖并不证明回流连续。
+- 实板可在同一 JSON 中合并 selection、layout、fpc、routing。给上文 pcb_space.py 命令追加 `--review 复核配置.json` 即可同时生成空间图与复核表。现场包含 routing 时自动采集铜层，离线使用的快照需提前采集铜层。请勿提交现场配置、快照与真实分析结果。

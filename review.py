@@ -47,6 +47,12 @@ def review(raw, config, table=None):
     if "layout" in config:
         from layout_review import layout
         sections.extend(layout(board, raw, config["layout"]))
+    if "fpc" in config:
+        from nets import pin_check
+        sections.append(pin_check(raw, config["fpc"]))
+    if "routing" in config:
+        from nets import routing
+        sections.extend(routing(raw, config["routing"]))
     if not sections:
         raise ValueError("未指定检查项目")
     return sections

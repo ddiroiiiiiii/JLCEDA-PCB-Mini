@@ -1,0 +1,7 @@
+{
+ "fpc":{"ref":"J1","expected":{"1":"VCC","2":"SDA","3":"SCL","4":"GND"}},
+ "routing":{"priority":["DP","DM"],"pairs":[{"nets":["DP","DM"],"limit_mm":0.25}],
+  "ground":{"1":{"outline":[[0,0],[12,0],[12,10],[0,10]],"voids":[[5,4.8,6,5.2]]}},
+  "forbidden":[{"name":"H1","layer":"*","box":[7,5.4,8,5.8]}],
+  "advice":{"DP":"绕开参考层缺口，成对检查","DM":"检查 H1 周边净距"}}
+}

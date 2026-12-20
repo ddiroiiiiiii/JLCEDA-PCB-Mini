@@ -14,7 +14,7 @@ MIL = 0.0254
 EPS = 1e-9
 
 
-def capture(executable, project, folder):
+def capture(executable, project, folder, copper=False):
     """Capture only an already active PCB. Never switch documents."""
     def run(*args):
         result = subprocess.run([str(executable.resolve()), *args], check=True,
@@ -33,7 +33,8 @@ def capture(executable, project, folder):
     folder.mkdir(parents=True, exist_ok=False)
     board, placement = folder / "board.json", folder / "placement.csv"
     flags = ["--window", w["windowId"], "--project", ctx["projectUuid"]]
-    run("pcb", "dump", *flags, "--out", str(board.resolve()))
+    extra = ["--include-copper"] if copper else []
+    run("pcb", "dump", *flags, *extra, "--out", str(board.resolve()))
     meta = read_json(board)["capture"]
     if not meta.get("identityVerified") or any(
             meta[key] != ctx[key] for key in ("projectUuid", "documentUuid")):
@@ -138,21 +139,34 @@ def main():
     parser.add_argument("--project")
     parser.add_argument("--placement", type=Path)
     parser.add_argument("--out", type=Path, required=True, help="new output directory")
+    parser.add_argument("--review", type=Path, help="additional design review JSON")
     args = parser.parse_args()
     if args.live and not ({"temp", "private"} & set(args.out.resolve().parts)):
         parser.error("现场采集请使用 temp/ 或 private/ 下的新目录")
     if args.live and (not args.project or args.placement):
         parser.error("--live 需要 --project 且会自动导出贴片表")
     try:
+        cfg = read_json(args.review) if args.review else {}
         if args.live:
-            snapshot, table = capture(args.live, args.project, args.out)
+            snapshot, table = capture(args.live, args.project, args.out, "routing" in cfg)
         else:
             snapshot, table = args.snapshot, args.placement
-        report = analyze(read_json(snapshot), placements(table) if table else None)
+        raw = read_json(snapshot)
+        sheet = placements(table) if table else None
+        report = analyze(raw, sheet)
+        if args.review:
+            from review import review, render as render_review
+            sections = review(raw, cfg, sheet)
+            extra_html = render_review(sections)
+            extra_data = json.dumps(sections, ensure_ascii=False, indent=2, allow_nan=False)
         from space_report import render
         html = render(report)
         if not args.live:
             args.out.mkdir(parents=True, exist_ok=False)
+        if args.review:
+            (args.out / "review.html").write_text(extra_html, encoding="utf8")
+            (args.out / "review.json").write_text(extra_data, encoding="utf8")
+            print(args.out / "review.html")
         (args.out / "analysis.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf8")
         (args.out / "report.html").write_text(html, encoding="utf8")

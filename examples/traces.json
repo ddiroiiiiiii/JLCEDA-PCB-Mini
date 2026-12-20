@@ -1,0 +1,10 @@
+{
+ "outline":{"points":[[0,0],[500,0],[500,400],[0,400]]},
+ "components":[{"designator":"J1","x":100,"y":100,"layer":1,"rotation":0,
+   "bbox":{"minX":50,"minY":50,"maxX":150,"maxY":150},
+   "pads":[{"padNumber":"1","net":"VCC"},{"padNumber":"2","net":"SCL"},
+           {"padNumber":"3","net":"SDA"},{"padNumber":"4","net":"GND"},{"padNumber":"5","net":""}]}],
+ "copper":{"availability":{"routing":"available","vias":"available"},"arcsAvailable":true,"arcs":[],"vias":[],
+ "lines":[{"net":"DP","layer":1,"startX":100,"startY":200,"endX":400,"endY":200,"lineWidth":6},
+          {"net":"DM","layer":1,"startX":100,"startY":220,"endX":380,"endY":220,"lineWidth":6}]}
+}

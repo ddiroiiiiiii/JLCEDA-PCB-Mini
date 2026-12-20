@@ -49,3 +49,31 @@ class Layout(unittest.TestCase):
     def test_attached(self):
         self.cfg["layout"]["zones"] = [{"name":"开盖","owner":"C1","box":[5,4,7,6]}]
         self.assertIn(["开盖","U1","冲突"], review(self.data, self.cfg)[0][3])
+
+class Network(unittest.TestCase):
+    def setUp(self):
+        self.cfg = read_json(BASE/"nets.json")
+        self.data = read_json(BASE/"traces.json")
+
+    def test_reversal(self):
+        pins, tracks, pair = review(self.data, self.cfg)
+        self.assertEqual([r[-1] for r in pins[3]], ["一致","错配","错配","一致","待核实"])
+        self.assertIn("缺口", tracks[3][0][-2])
+        self.assertEqual(tracks[3][1][-3], "H1")
+        self.assertEqual(pair[3][0][2:], [.508,.25,"超限"])
+
+    def test_ambiguous(self):
+        self.data["components"][0]["pads"][0]["netAmbiguous"] = True
+        self.assertEqual(review(self.data, self.cfg)[0][3][0][-1],"待核实")
+
+    def test_missing(self):
+        del self.data["copper"]
+        self.assertEqual(review(self.data, self.cfg)[2][3][0][-1],"待复核")
+
+    def test_arc(self):
+        self.data["copper"]["arcs"] = [{"net":"DP"}]
+        self.assertIsNone(review(self.data, self.cfg)[2][3][0][2])
+
+    def test_missing_pin(self):
+        self.cfg["fpc"]["expected"]["6"] = "RESET"
+        self.assertEqual(review(self.data, self.cfg)[0][3][-1][-1],"缺脚")
