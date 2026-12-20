@@ -60,3 +60,24 @@ class PathsTests(unittest.TestCase):
     def test_via(self):
         self.board["copper"]["vias"].append({"net":"P"})
         self.assertIsNone(self.row()[2])
+
+class DesktopTests(unittest.TestCase):
+    def test_desktop_runner(self):
+        from desktop import BASE, compute
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            out=Path(folder)/"result"
+            _, files = compute("快照",dict(snapshot=BASE/"notch.json",sheet=BASE/"notch.csv",
+                                        config=BASE/"layout.json"),out)
+            self.assertEqual(len(files),2)
+            self.assertTrue(all(p.exists() for p in files))
+            self.assertIn("平移前后对照", files[1].read_text(encoding="utf8"))
+            with self.assertRaises(FileExistsError):
+                compute("演示",{},out)
+
+    def test_invalid_limit(self):
+        from desktop import compute
+        from pathlib import Path
+        with self.assertRaises(ValueError):
+            compute("快照",dict(limit="nan"),Path("."))

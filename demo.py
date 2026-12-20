@@ -31,6 +31,10 @@ def main():
     folder = parser.parse_args().out
     if folder.exists():
         parser.error("输出路径已存在，请选新目录")
+    generate(folder, print)
+
+
+def generate(folder, log=lambda *args: None):
     folder.mkdir(parents=True)
     from demo_index import index
     cases = list(scenarios())
@@ -49,9 +53,9 @@ def main():
         else:
             bad = [p[1] for p in sections[0][3] if p[-1]=="错配"]
             msg = f"错配 {bad}，DP/DM 差值 {sections[2][3][0][2]} mm"
-        print(name, msg)
+        log(name, msg)
     (folder/"index.html").write_text(index(cases),encoding="utf8")
-    print(folder/"index.html")
+    log(folder/"index.html")
 
 
 if __name__ == "__main__":
