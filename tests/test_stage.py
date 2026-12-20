@@ -81,3 +81,23 @@ class DesktopTests(unittest.TestCase):
         from pathlib import Path
         with self.assertRaises(ValueError):
             compute("快照",dict(limit="nan"),Path("."))
+
+class OverrideTests(unittest.TestCase):
+    def check_result(self, name, **kwargs):
+        from desktop import BASE, compute, read_json
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        with TemporaryDirectory() as folder:
+            out = Path(folder)/"result"
+            compute("快照",dict(snapshot=BASE/"notch.json",config=BASE/name,**kwargs),out)
+            return read_json(out/"review.json")
+
+    def test_radius(self):
+        self.assertEqual(self.check_result("layout.json",radius=".25")[1][3],[])
+
+    def test_limit(self):
+        self.assertEqual(self.check_result("select.json",limit=".75")[0][3][0][1],"M3")
+
+    def test_incompatible(self):
+        with self.assertRaises(ValueError):
+            self.check_result("select.json",radius="3")
