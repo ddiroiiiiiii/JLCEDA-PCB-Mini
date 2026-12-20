@@ -89,3 +89,13 @@ class Reproduction(unittest.TestCase):
         self.assertEqual(sum(p[-1]=="错配" for p in e[0][3]), 2)
         self.assertFalse(any(p[-1]=="错配" for p in f[0][3]))
         self.assertEqual(e[2], f[2])
+
+    def test_index(self):
+        from demo import scenarios
+        from demo_index import index
+        cases = list(scenarios())
+        page = index(cases)
+        for name, _ in cases:
+            self.assertIn(f'href="{name}.html"', page)
+        self.assertIn("0 处错配",page)
+        self.assertIn("网格内无解",page)

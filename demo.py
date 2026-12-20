@@ -32,7 +32,9 @@ def main():
     if folder.exists():
         parser.error("输出路径已存在，请选新目录")
     folder.mkdir(parents=True)
-    for name, sections in scenarios():
+    from demo_index import index
+    cases = list(scenarios())
+    for name, sections in cases:
         (folder/(name+".html")).write_text(render(sections),encoding="utf8")
         (folder/(name+".json")).write_text(json.dumps(sections,ensure_ascii=False,indent=2),encoding="utf8")
         if name.startswith(("01","02")):
@@ -45,6 +47,8 @@ def main():
             bad = [p[1] for p in sections[0][3] if p[-1]=="错配"]
             msg = f"错配 {bad}，DP/DM 差值 {sections[2][3][0][2]} mm"
         print(name, msg)
+    (folder/"index.html").write_text(index(cases),encoding="utf8")
+    print(folder/"index.html")
 
 
 if __name__ == "__main__":
