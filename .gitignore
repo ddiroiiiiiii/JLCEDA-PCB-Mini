@@ -23,6 +23,6 @@ review.json
 /*.spec
 *.epro2
 *.epru
-!examples/audit.epru
+!tests/fixtures/audit.epru
 consistency.html
 consistency.json

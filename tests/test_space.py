@@ -4,7 +4,7 @@ from pathlib import Path
 from pcb_space import analyze, placements, read_json, MIL
 from space_report import render
 
-BASE = Path(__file__).resolve().parents[1] / "examples"
+BASE = Path(__file__).resolve().parents[1] / "tests"/"fixtures"
 
 
 class SpaceTests(unittest.TestCase):

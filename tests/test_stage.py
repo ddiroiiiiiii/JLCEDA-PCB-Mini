@@ -1,3 +1,5 @@
+from pathlib import Path
+BASE = Path(__file__).resolve().parent/'fixtures'
 import unittest
 from selection import builtin, compare, selection
 
@@ -20,7 +22,7 @@ class LayoutViewTests(unittest.TestCase):
     def test_views(self):
         from pathlib import Path
         from review import render, review, read_json
-        root = Path(__file__).resolve().parents[1]/"examples"
+        root = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
         raw, cfg = [read_json(root/f) for f in ("notch.json","layout.json")]
         cfg["layout"]["zones"][0]["name"] = "<H1>"
         page = render(review(raw,cfg),raw,cfg)
@@ -33,7 +35,7 @@ class PathsTests(unittest.TestCase):
     def setUp(self):
         from pathlib import Path
         from review import read_json
-        root = Path(__file__).resolve().parents[1]/"examples"
+        root = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
         self.board = read_json(root/"branches.json")
         self.cfg = read_json(root/"paths.json")
 
@@ -63,7 +65,7 @@ class PathsTests(unittest.TestCase):
 
 class DesktopTests(unittest.TestCase):
     def test_desktop_runner(self):
-        from desktop import BASE, compute
+        from desktop import compute
         from tempfile import TemporaryDirectory
         from pathlib import Path
         with TemporaryDirectory() as folder:
@@ -74,7 +76,7 @@ class DesktopTests(unittest.TestCase):
             self.assertTrue(all(p.exists() for p in files))
             self.assertIn("平移前后对照", files[1].read_text(encoding="utf8"))
             with self.assertRaises(FileExistsError):
-                compute("演示",{},out)
+                compute("快照",dict(snapshot=BASE/"notch.json"),out)
 
     def test_invalid_limit(self):
         from desktop import compute
@@ -84,7 +86,7 @@ class DesktopTests(unittest.TestCase):
 
 class OverrideTests(unittest.TestCase):
     def check_result(self, name, **kwargs):
-        from desktop import BASE, compute, read_json
+        from desktop import compute, read_json
         from tempfile import TemporaryDirectory
         from pathlib import Path
         with TemporaryDirectory() as folder:

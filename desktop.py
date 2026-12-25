@@ -11,7 +11,6 @@ import webbrowser
 
 from board_view import BoardView
 from tkinter import messagebox
-from demo import generate, BASE
 from pcb_space import read_json, placements, analyze, capture
 from review import review, render
 from space_report import render as space_html
@@ -24,9 +23,6 @@ def compute(mode, options, out):
     if mode == "一致性":
         from consistency import export
         return export(Path(options["archive"]),out)
-    if mode == "演示":
-        generate(out)
-        return "三个场景、六份报告已生成", [out/"index.html"]
     cfg = read_json(Path(options["config"])) if options.get("config") else {}
     if not isinstance(cfg, dict):
         raise ValueError("复核配置必须是 JSON 对象")
@@ -75,7 +71,7 @@ def compute(mode, options, out):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("JLCEDA-PCB-Mini  1.4   ·   PCB 小型化复核")
+        root.title("JLCEDA-PCB-Mini  开发中   ·   PCB 小型化复核")
         root.configure(bg="#eff4f6")
         root.minsize(780,655)
         root.option_add("*Font", ("Microsoft YaHei UI",10))
@@ -99,7 +95,6 @@ class App:
         audit = ttk.Frame(self.tabs,padding=16)
         self.tabs.add(audit,text="   原理图与 PCB 一致性   ")
         self.field(audit,0,"archive","单板工程导出","*.epro2 *.epru")
-        ttk.Button(audit,text="填入一致性样例",command=lambda:self.fields["archive"].set(str(BASE/"audit.epru"))).grid(row=1,column=1,sticky="w")
         self.field(snap,0,"snapshot","PCB 快照","*.json")
         self.field(snap,1,"sheet","贴片表（可选）","*.csv")
         self.field(live,0,"cli","easyeda 程序","*.exe")
@@ -120,14 +115,7 @@ class App:
         self.start = tk.Button(tools,text="  运行复核  ",bg="#006c62",fg="white",relief="flat",
                                padx=10,pady=6,command=self.run)
         self.start.pack(side="left")
-        self.sample = ttk.Button(tools,text="运行三个演示案例",command=lambda:self.run(True))
-        self.sample.pack(side="left",padx=10)
-        self.pick = ttk.Combobox(tools, state="readonly", width=13,
-                                  values=("布局","器件","引脚与走线","分支路径","缩板对照","自动布局"))
-        self.pick.current(5)
-        self.pick.pack(side="left", padx=4)
-        ttk.Button(tools,text="填入样例",command=self.fill).pack(side="left")
-        self.status = tk.StringVar(value="首次使用可直接运行演示。结果保存在程序目录的 private 文件夹。")
+        self.status = tk.StringVar(value="结果保存在程序目录的 private 文件夹。")
         tk.Label(box,textvariable=self.status,bg="white",fg="#11465e",wraplength=660,
                  justify="left").pack(anchor="w",pady=4)
         self.links = tk.Frame(box,bg="white")
@@ -153,29 +141,11 @@ class App:
                     v.set(value)
             ttk.Button(frame,text="选择文件",command=browse).grid(row=row,column=2)
 
-    def fill(self):
-        self.tabs.select(0)
-        source, sheet, config, limit, radius, hint = (
-            ("notch.json","notch.csv","layout.json","","3","把半径从 3 改为 0.25 mm，比较可行位移。"),
-            ("notch.json","notch.csv","select.json","1","","把限高从 1 改为 0.75 mm，比较候选器件。"),
-            ("traces.json","","nets.json","","","检查 2、3 脚错配和参考地投影。"),
-            ("branches.json","","paths.json","","","比较跨串阻的两条实际铜线路径。"),
-            ("compact.json","","shrink.json","","","先试 18 mm，再将目标改为 19.5 mm，对比三种裁切方式。"),
-            ("movable.json","","optimize.json","","2","18 mm 目标下先运行，再将半径改成 0.5 mm 重试。"),
-        )[self.pick.current()]
-        for key,name in (("snapshot",source),("sheet",sheet),("config",config)):
-            self.fields[key].set(str(BASE/name) if name else "")
-        self.fields["limit"].set(limit)
-        self.fields["radius"].set(radius)
-        self.fields["width"].set("18" if config in ("shrink.json","optimize.json") else "")
-        self.status.set("已填入模拟样例，点击运行复核。"+hint)
-
-    def run(self, demo=False):
-        mode = "演示" if demo else ("快照","现场","一致性")[self.tabs.index("current")]
+    def run(self):
+        mode = ("快照","现场","一致性")[self.tabs.index("current")]
         opts = {k:v.get().strip() for k,v in self.fields.items()}
         out = ROOT/"private"/datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        for btn in (self.sample,self.start):
-            btn.configure(state="disabled")
+        self.start.configure(state="disabled")
         for child in self.links.winfo_children():
             child.destroy()
         self.status.set("正在运行，请保持目标 PCB 打开…" if mode=="现场" else "正在生成本地报告…")
@@ -203,10 +173,9 @@ class App:
             self.root.after(100,self.poll)
             return
         self.status.set(msg)
-        for btn in (self.sample,self.start):
-            btn.configure(state="normal")
+        self.start.configure(state="normal")
         for f in self.files:
-            label={"consistency":"查看一致性报告","index":"打开演示首页","report":"查看双面图","review":"查看复核表"}[f.stem]
+            label={"consistency":"查看一致性报告","report":"查看双面图","review":"查看复核表"}[f.stem]
             ttk.Button(self.links,text=label,command=lambda p=f:webbrowser.open(p.as_uri())).pack(side="left",padx=4)
         if self.files:
             if any(f.stem=="report" for f in self.files):
@@ -225,31 +194,20 @@ if __name__ == "__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--self-test":
         root.withdraw()
         app = App(root)
-        app.fill()
+        base = Path(__file__).resolve().parent/"tests"/"fixtures"
         target = Path(sys.argv[2]).resolve()
-        for i,name in enumerate(("sample","select","signals","branches","shrink","optimize")):
-            app.pick.current(i)
-            app.fill()
-            opts = {k:v.get() for k,v in app.fields.items()}
-            compute("快照",opts,target/name)
-            view = app.preview(target/name)
-            view.withdraw()
-            if i==5:
-                view.ref.set("j1")
-                view.locate()
-                assert view.moves[("J1","T")] == (-1,0) and "18.685" in view.info.get()
-                view.after_move.set(False)
-                view.draw()
-                assert "19.685" in view.info.get()
-            view.destroy()
-            if i==5:
-                opts["radius"]="0.5"
-                compute("快照",opts,target/"limited")
-            if i<2:
-                opts["limit" if i else "radius"] = ".75" if i else ".25"
-                compute("快照",opts,target/(name+"-changed"))
-        compute("一致性",{"archive":BASE/"audit.epru"},target/"consistency")
-        compute("演示",{},target/"demo")
+        opts = dict(snapshot=base/"movable.json", config=base/"optimize.json")
+        compute("快照",opts,target/"optimize")
+        view = app.preview(target/"optimize")
+        view.withdraw()
+        view.ref.set("j1")
+        view.locate()
+        assert "18.685" in view.info.get()
+        view.after_move.set(False)
+        view.draw()
+        assert "19.685" in view.info.get()
+        view.destroy()
+        compute("一致性",{"archive":base/"audit.epru"},target/"consistency")
         root.destroy()
     else:
         App(root)

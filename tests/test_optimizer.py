@@ -3,7 +3,7 @@ from copy import deepcopy
 from pathlib import Path
 from review import review, render, read_json
 
-BASE = Path(__file__).resolve().parents[1]/"examples"
+BASE = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
 
 
 class OptimizerTest(unittest.TestCase):

@@ -7,7 +7,7 @@ from pcb_space import read_json, analyze
 from shrink import evaluate, picture
 from review import review
 
-ROOT = Path(__file__).resolve().parents[1]/"examples"
+ROOT = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
 
 
 class Trim(unittest.TestCase):

@@ -3,7 +3,7 @@ from pathlib import Path
 from pcb_space import read_json
 from review import review, render
 
-BASE = Path(__file__).resolve().parents[1]/"examples"
+BASE = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
 
 
 class Selection(unittest.TestCase):
@@ -80,7 +80,21 @@ class Network(unittest.TestCase):
 
 class Reproduction(unittest.TestCase):
     def test_variants(self):
-        from demo import scenarios
+        def scenarios():
+            notch = read_json(BASE/"notch.json")
+            traces = read_json(BASE/"traces.json")
+            spec = read_json(BASE/"select.json")
+            yield "01-selection", review(notch,spec)
+            spec["selection"]["limit_mm"] = .75
+            yield "02-height", review(notch,spec)
+            plan = read_json(BASE/"layout.json")
+            yield "03-layout", review(notch,plan)
+            plan["layout"]["radius_mm"] = .25
+            yield "04-radius", review(notch,plan)
+            nets = read_json(BASE/"nets.json")
+            yield "05-signals", review(traces,nets)
+            nets["fpc"]["expected"].update({"2":"SCL","3":"SDA"})
+            yield "06-pinmap", review(traces,nets)
         a,b,c,d,e,f = [sections for name,sections in scenarios()]
         self.assertEqual(a[0][3][0][1], "M1")
         self.assertEqual(b[0][3][0][1], "M3")
@@ -89,13 +103,3 @@ class Reproduction(unittest.TestCase):
         self.assertEqual(sum(p[-1]=="错配" for p in e[0][3]), 2)
         self.assertFalse(any(p[-1]=="错配" for p in f[0][3]))
         self.assertEqual(e[2], f[2])
-
-    def test_index(self):
-        from demo import scenarios
-        from demo_index import index
-        cases = list(scenarios())
-        page = index(cases)
-        for name, _ in cases:
-            self.assertIn(f'href="{name}.html"', page)
-        self.assertIn("0 处错配",page)
-        self.assertIn("网格内无解",page)
