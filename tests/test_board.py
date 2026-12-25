@@ -59,3 +59,13 @@ class CircuitTests(unittest.TestCase):
             (Path(tmp)/"bom.csv").write_text(data.replace("C1,100n","C1,10n"),"utf8")
             with self.assertRaisesRegex(ValueError,"物料表"):
                 crosscheck(Path(tmp),self.pads)
+
+class AssemblyBudget(unittest.TestCase):
+    def test_flat_wire(self):
+        from assembly import check_assembly
+        self.assertEqual(check_assembly(BASE)[:3], ("U2",2.9,4.3))
+
+    def test_wire_too_high(self):
+        from assembly import check_assembly
+        with self.assertRaisesRegex(ValueError,"超出"):
+            check_assembly(BASE,wire=3.8)

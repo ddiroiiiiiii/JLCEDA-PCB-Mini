@@ -11,7 +11,7 @@
 | J3 左 | PA0、PA1、PA2 | GPIO |
 | J4 右 | PA10、PA9、GND | 串口 RX、TX、共地 |
 
-按内部时钟规划。外设端需核对 I²C 上拉。采用 1 mm 双层板、单面贴装，5 mm 总高给元件、焊锡、引线和公差共留 4 mm。未指定线材、焊接方向和所有器件的实际高度，需装配测量。
+按内部时钟规划。外设端需核对 I²C 上拉。采用 1 mm 双层板、单面贴装，5 mm 总高给元件、焊锡、引线和公差共留 4 mm。按下方平出线要求装配后实测。
 
 ## 三项复核
 
@@ -23,13 +23,34 @@
 
 前两条离线读取原板测量记录。若要从源文件重新测量，下载[指定提交的 PCB](https://github.com/epchain/df-pill/blob/81b969e65d4da92e09bfd792473f16e52884fbc2/device/df-pill/df-pill.kicad_pcb)，执行 `python pcb_mini.py df-pill.kicad_pcb --size 25 40`。原项目采用 The Unlicense，随附 KiCad 库另有许可，见[上游说明](https://github.com/epchain/df-pill#license)。
 
+## 订货与高度
+
+每板 6 种料号，共 10 颗。J1–J4 是 PCB 焊盘，不采购连接器。型号链接指向立创商城，最大高度链接指向尺寸资料。
+
+| 位号 | 制造商料号 | 数量 | 最高 mm |
+| --- | --- | ---: | ---: |
+| U2 | [STM32F103C8T6](https://www.lcsc.com/product-detail/C8734.html) | 1 | [1.60](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf#page=99) |
+| C1–C3、C6 | [CL10B104KB8NNNC](https://www.lcsc.com/product-detail/C1591.html) | 4 | [0.90](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/609/CL10B104KB8NNNC_Spec.pdf) |
+| C4 | [CL10B103KB8NNNC](https://www.lcsc.com/product-detail/C1589.html) | 1 | [0.90](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/609/CL10B103KB8NNNC_Spec.pdf) |
+| C5 | [CL10A105KB8NNNC](https://www.lcsc.com/product-detail/C15849.html) | 1 | [0.90](https://media.digikey.com/pdf/Data%20Sheets/Samsung%20PDFs/CL10A105KB8NNNC_Spec.pdf) |
+| C7 | [CL10A106KP8NNNC](https://www.lcsc.com/product-detail/C19702.html) | 1 | [0.90](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/43/CL10A106KP8NNNC_Spec.pdf) |
+| R1、R2 | [RC0603FR-0710KL](https://www.lcsc.com/product-detail/C98220.html) | 2 | [0.55](https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-0710KL) |
+
+运行 `python assembly.py`。按 [1 mm 成品板正公差 10%](https://jlcpcb.com/resources/pcb-thickness)、U2 最大高度 1.60 mm、焊后余量 0.20 mm 计算，裸装配预算 2.90 mm。引线从顶面平出，焊点、绝缘和固定胶的最高点限制在板面以上 3.00 mm，背面留 0.20 mm。总高预算 1.10 + max(1.80, 3.00) + 0.20 = 4.30 mm。5 mm 内剩余 0.70 mm。引线若越过板边，外壳还要留出弯折空间。首件应测量完整线束与板底之间的最大高度。
+
+## 嘉立创 EDA 板级检查
+
+2026-12-25 在专业版 4.1.128 检查。KiCad 直接导入未生成工程，改按[官方文件夹工程格式](https://github.com/easyeda/easyeda-eprj3-format)转换 PCB，采用示例的双层 1 oz 默认规则。原理图独立保留在 KiCad，未建立嘉立创原理图绑定。
+
+窗口回读 14 个器件、91 个焊盘、176 段铜线、39 个过孔及 25 个丝印文本。逐脚网络、采购料号与输入一致。严格模式板级 DRC 返回 true，错误明细为空。独立副本增加跨接 J1.1 与 J1.2 的铜线后触发 2 条间距错误。检查范围不包括原理图 ERC、实际装配、供电完整性和上电测试。
+
 ## 首版验收
 
 - [x] 核对原板与保留信号，绘制 25 × 40 mm 双层 PCB 草案。
 - [x] 对本草案的矩形焊盘、直线铜段和圆形过孔做几何检查。同名铜连通包括单焊盘网络，不代表电路正确。
 - [x] 新板原理图、PCB 与规格 BOM 的位号、值、封装和逐脚网络对照通过。20 个未接脚均按单焊盘网络核对。
-- [ ] 确认无源器件订货号、耐压、偏压降容和最大高度。检查电源、复位、启动、内部时钟与调试。重点检查电源回路、去耦、回流路径和焊盘尺寸。
-- [ ] 在嘉立创 EDA 导入并核对网络、丝印、层叠与 DRC。当前检查器只支持随附板文件的格式，不能检查任意编辑后的工程。
+- [ ] 确认实际直流偏压下的有效电容量。检查电源、复位、启动、内部时钟与调试。重点检查电源回路、去耦、回流路径和焊盘尺寸。
+- [x] 嘉立创 EDA 打开转换后的 PCB 并完成板级 DRC。当前检查器只支持随附板文件的格式，不能检查任意编辑后的工程。
 - [ ] 装配测量含板厚总高，完成供电、SWD 下载、三组通信和六路 GPIO 测试后录制演示。
 
 设计参考 [ST 数据手册](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) 和 [AN2586](https://www.st.com/resource/en/application_note/an2586-stm32-hardware-design-guidelines-stmicroelectronics.pdf)。旧标签仅记录原型开发历史。
