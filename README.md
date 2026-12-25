@@ -4,7 +4,7 @@
 
 ## 怎么用
 
-在仓库根目录用 Python 3.10 或更高版本运行。第一条核对原板引脚和面积，后两条安装依赖并检查仓库里的双层板草案。
+在仓库根目录用 Python 3.10 或更高版本运行。第一条核对原板引脚和面积，后两条安装依赖并核对原理图、物料表和双层板草案。
 
 ```sh
 python pcb_mini.py --size 25 40 --pins PB6 PB7 PA9 PA10
@@ -18,7 +18,7 @@ python verify_board.py
 
 ![原板轮廓和双层板等比例对照](hardware/DF-Pill/compare.svg)
 
-[下载可编辑板图](hardware/DF-Pill/mini.kicad_pcb) · [接口表与验收进度](docs/acceptance.md)
+[原理图](hardware/DF-Pill/mini.kicad_sch) · [PCB](hardware/DF-Pill/mini.kicad_pcb) · [物料表](hardware/DF-Pill/bom.csv) · [接口表与验收进度](docs/acceptance.md)
 
 首版开发中。命令用于核对固定案例，改参数不会自动重画板。尚未完成嘉立创 EDA 导入验证、原生 DRC 和实物测试，请勿直接投产。
 

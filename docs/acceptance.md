@@ -19,7 +19,7 @@
 | --- | --- |
 | `python pcb_mini.py --size 25 40 --pins PB6 PB7` | 2055 → 1000 mm²，U2.42 和 U2.43 分别接原板 P2.11 和 P2.10 |
 | `python pcb_mini.py --pins PA9 PA10` | PA10 原板还连 JP11.1。新板取消跳线，直连 J4.1 |
-| `python verify_board.py` | 91 个焊盘、41 个命名网络，最小异网铜间距 0.20 mm，铜到板边至少 0.60 mm |
+| `python verify_board.py` | 14 个位号匹配，20 个未用引脚，91 个焊盘、41 个命名网络，最小异网铜间距 0.20 mm，铜到板边至少 0.60 mm |
 
 前两条离线读取原板测量记录。若要从源文件重新测量，下载[指定提交的 PCB](https://github.com/epchain/df-pill/blob/81b969e65d4da92e09bfd792473f16e52884fbc2/device/df-pill/df-pill.kicad_pcb)，执行 `python pcb_mini.py df-pill.kicad_pcb --size 25 40`。原项目采用 The Unlicense，随附 KiCad 库另有许可，见[上游说明](https://github.com/epchain/df-pill#license)。
 
@@ -27,7 +27,8 @@
 
 - [x] 核对原板与保留信号，绘制 25 × 40 mm 双层 PCB 草案。
 - [x] 对本草案的矩形焊盘、直线铜段和圆形过孔做几何检查。同名铜连通包括单焊盘网络，不代表电路正确。
-- [ ] 补齐独立原理图和选型 BOM，核对电源、复位、启动、内部时钟与调试。重点检查电源回路、去耦、回流路径和焊盘尺寸。
+- [x] 新板原理图、PCB 与规格 BOM 的位号、值、封装和逐脚网络对照通过。20 个未接脚均按单焊盘网络核对。
+- [ ] 确认无源器件订货号、耐压、偏压降容和最大高度。检查电源、复位、启动、内部时钟与调试。重点检查电源回路、去耦、回流路径和焊盘尺寸。
 - [ ] 在嘉立创 EDA 导入并核对网络、丝印、层叠与 DRC。当前检查器只支持随附板文件的格式，不能检查任意编辑后的工程。
 - [ ] 装配测量含板厚总高，完成供电、SWD 下载、三组通信和六路 GPIO 测试后录制演示。
 

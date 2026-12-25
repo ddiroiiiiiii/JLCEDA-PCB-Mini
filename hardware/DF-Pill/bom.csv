@@ -1,0 +1,15 @@
+﻿Ref,Value,Footprint,Qty,规格与用途
+U2,STM32F103C8T6,Mini:STM32F103C8T6,1,LQFP48 7×7 mm 0.5 mm pitch
+C1,100n,Mini:100n,1,0603 MLCC ≥6.3 V VDD
+C2,100n,Mini:100n,1,0603 MLCC ≥6.3 V VDD
+C3,100n,Mini:100n,1,0603 MLCC ≥6.3 V VDD
+C4,10n,Mini:10n,1,0603 MLCC ≥6.3 V VDDA
+C5,1u,Mini:1u,1,0603 MLCC ≥6.3 V VDDA
+C6,100n,Mini:100nV,1,0603 MLCC ≥6.3 V NRST
+C7,10u,Mini:10u,1,0603 MLCC ≥6.3 V 输入储能，核对直流偏压降容
+R1,10k,Mini:10k,1,0603 1% BOOT0
+R2,10k,Mini:10k,1,0603 1% BOOT1
+J1,WIRE,Mini:Pads10H,0,板上焊盘，无需采购
+J2,WIRE,Mini:Pads9H,0,板上焊盘，无需采购
+J3,WIRE,Mini:Pads3V,0,板上焊盘，无需采购
+J4,WIRE,Mini:Pads3V,0,板上焊盘，无需采购

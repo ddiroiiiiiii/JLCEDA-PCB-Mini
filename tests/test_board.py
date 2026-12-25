@@ -28,3 +28,34 @@ class CompactBoard(unittest.TestCase):
             self.assertEqual(pins[f"U2.{i}"],"+3V3")
         for i in (8,23,35,47):
             self.assertEqual(pins[f"U2.{i}"],"GND")
+
+class CircuitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.pads = verify(BASE/"mini.kicad_pcb")[0]
+
+    def test_complete(self):
+        from circuit_check import crosscheck
+        self.assertEqual(crosscheck(BASE,self.pads),(14,20))
+
+    def test_swapped_uart(self):
+        from circuit_check import crosscheck
+        with self.assertRaisesRegex(ValueError,"J4"):
+            crosscheck(BASE,{**self.pads,"J4.1":"PA9","J4.2":"PA10"})
+
+    def test_nc_connected(self):
+        from circuit_check import crosscheck
+        with self.assertRaisesRegex(ValueError,"U2.2"):
+            crosscheck(BASE,{**self.pads,"U2.2":"GND"})
+
+    def test_wrong_capacitor(self):
+        from circuit_check import crosscheck
+        from tempfile import TemporaryDirectory
+        from shutil import copyfile
+        with TemporaryDirectory() as tmp:
+            for name in ("mini.kicad_pcb","mini.kicad_sch"):
+                copyfile(BASE/name,Path(tmp)/name)
+            data=(BASE/"bom.csv").read_text("utf-8-sig")
+            (Path(tmp)/"bom.csv").write_text(data.replace("C1,100n","C1,10n"),"utf8")
+            with self.assertRaisesRegex(ValueError,"物料表"):
+                crosscheck(Path(tmp),self.pads)

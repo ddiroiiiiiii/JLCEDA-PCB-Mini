@@ -61,5 +61,9 @@ def verify(path):
     return pins,gap,edge
 
 if __name__=="__main__":
-    pins,gap,edge = verify(Path(__file__).parent/"hardware/DF-Pill/mini.kicad_pcb")
+    from circuit_check import crosscheck
+    folder = Path(__file__).parent/"hardware/DF-Pill"
+    pins,gap,edge = verify(folder/"mini.kicad_pcb")
+    parts,nc = crosscheck(folder,pins)
+    print(f"{parts} references matched, {nc} intentionally unused pins")
     print(f"{len(pins)} pads, {len(set(pins.values()))} nets, gap {gap:.4f} mm, edge {edge:.4f} mm")
