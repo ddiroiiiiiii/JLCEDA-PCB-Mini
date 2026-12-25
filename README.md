@@ -22,4 +22,8 @@ python verify_board.py
 
 首版开发中。命令用于核对固定案例，改参数不会自动重画板。尚未完成嘉立创 EDA 导入验证、原生 DRC 和实物测试，请勿直接投产。
 
+## 致谢
+
+感谢 [zhoushoujianwork 和贡献者的 easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent)。开发时参考了它的 Agent Skill，现场读取嘉立创 EDA 工程使用它的 CLI 和连接器。上面的离线案例无需安装它。[依赖与许可](docs/acceptance.md#上游工具)
+
 第三方独立项目 · #嘉立创EDA AI生态热身赛

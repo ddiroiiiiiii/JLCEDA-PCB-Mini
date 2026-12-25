@@ -32,3 +32,9 @@
 - [ ] 装配测量含板厚总高，完成供电、SWD 下载、三组通信和六路 GPIO 测试后录制演示。
 
 设计参考 [ST 数据手册](https://www.st.com/resource/en/datasheet/stm32f103c8.pdf) 和 [AN2586](https://www.st.com/resource/en/application_note/an2586-stm32-hardware-design-guidelines-stmicroelectronics.pdf)。旧标签仅记录原型开发历史。
+
+## 上游工具
+
+[PCB 现场采集](../pcb_space.py) 通过外部进程调用 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 的 `easyeda health`、`easyeda pcb dump` 和 `easyeda pcb export-placement`，分别核对活动窗口、读取板图和导出贴片坐标。开发环境使用 v1.26.2。板图快照格式来自上游，DF-Pill 原板测量、尺寸预算和草案几何检查在本项目内完成。
+
+Copyright (c) 2026 zhoushoujianwork and contributors。上游主体使用 [MIT 许可证](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/LICENSE)，连接器内的板图美化模块另按 Apache-2.0 授权，见[上游 NOTICE](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/NOTICE)。本仓库不分发其技能包、可执行程序或连接器。
