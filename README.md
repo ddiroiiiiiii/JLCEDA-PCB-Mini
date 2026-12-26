@@ -2,7 +2,7 @@
 
 把通用开发板改成能装进外壳的专用小板。先用开源 [DF-Pill](https://github.com/epchain/df-pill/tree/81b969e65d4da92e09bfd792473f16e52884fbc2) 做一个 STM32F103 通信板，保留串口、I²C、SPI、6 个 GPIO 和 SWD 调试口。
 
-**第一次打开项目？** 先看[项目地图](项目地图.md)，再看[案例文件说明](hardware/DF-Pill/README.md)。
+**第一次打开项目？** 先看[项目地图](docs/项目地图.md)，再看[案例文件说明](hardware/DF-Pill/README.md)。
 
 ## 设计顺序
 

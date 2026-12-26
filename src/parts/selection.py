@@ -6,7 +6,7 @@ import csv
 
 def builtin():
     table = {}
-    with Path(__file__).resolve().parents[2].joinpath("catalog").joinpath("mlcc.csv").open(encoding="utf-8-sig", newline="") as f:
+    with (Path(__file__).parent / "catalog" / "mlcc.csv").open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             code = row["mpn"]
             if code in table:
