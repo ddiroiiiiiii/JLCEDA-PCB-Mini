@@ -14,6 +14,9 @@ if __name__ == "__main__":
     elif sys.argv[1:2]==["schematic"]:
         from src.schematic.schematic_cli import main
         main(sys.argv[2:])
+    elif sys.argv[1:2]==["place"]:
+        from src.pcb.place import main
+        main(sys.argv[2:])
     else:
         from src.space.df_pill import main
         main()
