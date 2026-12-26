@@ -6,20 +6,23 @@
 
 原理图 → PCB 布局 → 布线 → 查看 3D 装配 → 核对外壳空间。先确定接口和尺寸要求，最后用装配模型和实物判断能否装入。
 
-## 从立创商城调用器件
+## 用商城器件生成原理图
 
-打开嘉立创 EDA 专业版，确保能访问器件库。以下命令在 Windows 专业版 4.1.128 验证。若客户端不在 PATH，追加 `--eda "客户端完整路径/lceda-pro.exe"`。
+在仓库根目录使用 Python 3.10+，打开嘉立创 EDA 专业版并联网。以下命令使用 Windows 专业版 4.1.128。若客户端不在 PATH，给后两条命令分别追加 `--eda "客户端完整路径/lceda-pro.exe"`。
 
 ```sh
-python pcb_mini.py parts C8734 C1591 C98220 C124378
-python pcb_mini.py parts --bom hardware/DF-Pill/bom.csv --out private/STM32-Parts
+python -m pip install -r requirements.txt
+python pcb_mini.py parts --bom hardware/DF-Pill/bom-headers.csv --out private/STM32-Headers
+python pcb_mini.py schematic --catalog private/STM32-Headers --df-pill --layout hardware/DF-Pill/layout.json --out private/STM32-Modular --preview private/预览
 ```
 
-第一条查询主控、电容、电阻和排针。第二条将 BOM 的 10 颗采购件从商城库放进新原理图，保存重开后核对位号、引脚和库来源。打开输出目录的同名 `.eprj3` 查看，`parts.json` 含引脚坐标和模型引用。选料页未接线，不修改原工程。排针仅用于查询示范。
+1. `parts` 从立创商城库放置 14 颗器件，包括 J1–J4 四组 2.0 mm 弯插排针。选料页未接线。
+2. `schematic` 读取随附案例的引脚连接，自动创建图框、按六个功能区排版接线，保存重开后核对网表并运行原理图 DRC。两次 `--out` 都要指定尚不存在的目录。
+3. 打开 `private/STM32-Modular/STM32-Modular.eprj3` 或查看预览目录的 PNG 和 SVG。案例预期为 A4、91 个引脚，其中 20 个标记未连接，DRC 通过且无报告项。排针版尚未完成 PCB 和 5 mm 限高验证。
 
-自备 CSV 每行一个位号，必填 Ref、LCSC，建议填 MPN 做精确匹配。Qty 为 0 的行跳过。每次 1–50 颗，目标目录必须不存在。匹配不唯一时停止。命令通过嘉立创官方 CLI 查询，需联网，不依赖 KiCad。
+自备 BOM 每行一个位号，必填 Ref、LCSC，建议填 MPN 精确匹配。Qty 为 0 的行跳过。每次 1–50 颗，匹配不唯一时停止。自定义接线时，把 `--df-pill` 换成 `--nets 文件路径`，JSON 按引脚写全连接，例如 `{"U2.1":"+3V3","U2.2":"NC"}`，并按案例格式提供对应布局。
 
-## 离线核对 STM32 案例
+## 离线核对旧版焊线 PCB
 
 在仓库根目录用 Python 3.10 或更高版本运行。先安装依赖。第二条命令单独核对原理图，第三条查看原板接口与缩板目标。后两条用于复查已有 PCB 草案和高度预算。
 
@@ -33,7 +36,7 @@ python assembly.py
 
 ## 改小了多少
 
-原板 **30 × 68.5 mm**，草案 **25 × 40 mm**，面积减少 **51.3%**。采用外供 3.3 V 和焊线焊盘，取消 USB、板载稳压和高排针。平出线装配预算 **4.30 mm**，含板厚，待实测。
+原板 **30 × 68.5 mm**，草案 **25 × 40 mm**，面积减少 **51.3%**。采用外供 3.3 V 和焊线焊盘，取消 USB、板载稳压和高排针。仅焊线版的平出线装配预算 **4.30 mm**，含板厚，待实测。
 
 ![原板轮廓和双层板等比例对照](hardware/DF-Pill/compare.svg)
 

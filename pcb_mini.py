@@ -11,6 +11,9 @@ if __name__ == "__main__":
     if sys.argv[1:2]==["parts"]:
         from lcsc import main
         main(sys.argv[2:])
+    elif sys.argv[1:2]==["schematic"]:
+        from schematic_cli import main
+        main(sys.argv[2:])
     else:
         from df_pill import main
         main()
