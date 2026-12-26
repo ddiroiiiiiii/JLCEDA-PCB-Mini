@@ -1,7 +1,7 @@
 """Offline, self-contained HTML report. Only generated indices enter selectors."""
 from html import escape
 
-from pcb_space import EPS
+from src.space.pcb_space import EPS
 
 
 def flagged(p):

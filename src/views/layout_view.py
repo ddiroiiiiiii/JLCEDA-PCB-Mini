@@ -2,7 +2,7 @@
 from html import escape
 from shapely import box
 from shapely.affinity import translate
-from layout_review import zone
+from src.pcb.layout_review import zone
 
 
 def diagrams(board, cfg, options):

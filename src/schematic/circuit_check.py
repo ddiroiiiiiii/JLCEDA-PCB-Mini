@@ -107,7 +107,7 @@ def crosscheck(folder, pads):
 
 
 if __name__=="__main__":
-    devices,pins = schematic(Path(__file__).parent/"hardware/DF-Pill")
+    devices,pins = schematic(Path(__file__).resolve().parents[2]/"hardware/DF-Pill")
     nets = {net for _,net in pins.values() if net is not None}
     nc = sum(net is None for _,net in pins.values())
     print(f"原理图核对通过 · {len(devices)} 位号 · {len(pins)} 引脚 · {len(nets)} 网络 · {nc} 未接脚")

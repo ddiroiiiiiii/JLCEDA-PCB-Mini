@@ -3,8 +3,8 @@ from math import hypot
 from shapely import box, Point, Polygon
 from shapely.affinity import translate
 from pcb_mini import number
-from pcb_space import EPS
-from selection import positive
+from src.space.pcb_space import EPS
+from src.parts.selection import positive
 
 
 def zone(spec):

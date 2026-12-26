@@ -9,19 +9,19 @@ import tkinter as tk
 from tkinter import ttk, filedialog
 import webbrowser
 
-from board_view import BoardView
+from src.views.board_view import BoardView
 from tkinter import messagebox
-from pcb_space import read_json, placements, analyze, capture
-from review import review, render
-from space_report import render as space_html
-from selection import positive
+from src.space.pcb_space import read_json, placements, analyze, capture
+from src.views.review import review, render
+from src.views.space_report import render as space_html
+from src.parts.selection import positive
 
-ROOT = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
+ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2]
 
 
 def compute(mode, options, out):
     if mode == "一致性":
-        from consistency import export
+        from src.schematic.consistency import export
         return export(Path(options["archive"]),out)
     cfg = read_json(Path(options["config"])) if options.get("config") else {}
     if not isinstance(cfg, dict):
@@ -194,7 +194,7 @@ if __name__ == "__main__":
     if len(sys.argv)==3 and sys.argv[1]=="--self-test":
         root.withdraw()
         app = App(root)
-        base = Path(__file__).resolve().parent/"tests"/"fixtures"
+        base = Path(__file__).resolve().parents[2]/"tests"/"fixtures"
         target = Path(sys.argv[2]).resolve()
         opts = dict(snapshot=base/"movable.json", config=base/"optimize.json")
         compute("快照",opts,target/"optimize")

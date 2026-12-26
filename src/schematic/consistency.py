@@ -139,7 +139,7 @@ def inspect_project(path):
 
 
 def export(path,out):
-    from review import render
+    from src.views.review import render
     result=inspect_project(path)
     html=render(result)
     out.mkdir(parents=True,exist_ok=False)

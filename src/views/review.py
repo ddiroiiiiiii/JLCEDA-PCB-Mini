@@ -3,8 +3,8 @@ import argparse
 import json
 from pathlib import Path
 from html import escape
-from pcb_space import analyze, placements, read_json
-from selection import selection
+from src.space.pcb_space import analyze, placements, read_json
+from src.parts.selection import selection
 
 
 def cell(value):
@@ -20,12 +20,12 @@ def render(sections, raw=None, config=None):
     chunks = []
     original_picture = ""
     if config and "shrink" in config and raw is not None:
-        from shrink import picture, evaluate
+        from src.space.shrink import picture, evaluate
         board = analyze(raw)
         result = evaluate(raw,board,config["shrink"])
         original_picture = picture(board,result)
         if "optimize" in config:
-            from optimizer import comparison
+            from src.space.optimizer import comparison
             moves = next(rows for title,_,_,rows in sections if title=="平移清单")
             left = next(p["x"] for p in result["plans"] if p["name"]==config["optimize"]["plan"])
             chunks.append(comparison(board,config,moves,left))
@@ -35,7 +35,7 @@ def render(sections, raw=None, config=None):
         if title=="缩板对照":
             chunks.append(original_picture)
         if title == "平移候选" and raw is not None and config and "layout" in config:
-            from layout_view import diagrams
+            from src.views.layout_view import diagrams
             chunks.append(diagrams(analyze(raw),config["layout"],rows))
         head = "".join(f"<th>{escape(x)}</th>" for x in headers)
         body = "".join("<tr>"+"".join(map(cell,row))+"</tr>" for row in rows)
@@ -61,26 +61,26 @@ def review(raw, config, table=None):
     board = analyze(raw, table)
     sections = []
     if "shrink" in config:
-        from shrink import evaluate, sections as shrink_sections
+        from src.space.shrink import evaluate, sections as shrink_sections
         sections.extend(shrink_sections(evaluate(raw,board,config["shrink"])))
     if "optimize" in config:
         if "shrink" not in config:
             raise ValueError("自动布局需要 shrink 目标宽度")
-        from optimizer import solve
+        from src.space.optimizer import solve
         sections.extend(solve(raw,board,config))
     if "selection" in config:
         sections.extend(selection(board, config["selection"]))
     if "layout" in config:
-        from layout_review import layout
+        from src.pcb.layout_review import layout
         sections.extend(layout(board, raw, config["layout"]))
     if "fpc" in config:
-        from nets import pin_check
+        from src.pcb.nets import pin_check
         sections.append(pin_check(raw, config["fpc"]))
     if "routing" in config:
-        from nets import routing
+        from src.pcb.nets import routing
         sections.extend(routing(raw, config["routing"]))
     if "paths" in config:
-        from paths_review import paths
+        from src.pcb.paths_review import paths
         sections.append(paths(raw, config["paths"]))
     if not sections:
         raise ValueError("未指定检查项目")

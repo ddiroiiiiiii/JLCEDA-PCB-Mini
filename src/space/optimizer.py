@@ -4,10 +4,10 @@ from math import hypot
 from shapely import Polygon, box, union_all
 from shapely.affinity import translate
 from pcb_mini import number
-from pcb_space import MIL
-from layout_review import zone
-from selection import positive
-from shrink import TOL, evaluate
+from src.space.pcb_space import MIL
+from src.pcb.layout_review import zone
+from src.parts.selection import positive
+from src.space.shrink import TOL, evaluate
 
 
 def impact(raw, moves):

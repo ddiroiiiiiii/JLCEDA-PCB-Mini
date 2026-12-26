@@ -9,7 +9,7 @@ from pathlib import Path
 import shutil
 import zipfile
 
-from lcsc import Editor, empty_project, check_sources
+from src.parts.lcsc import Editor, empty_project, check_sources
 
 PAPER = {"A4":(1170,825), "A3":(1655,1170)}
 
@@ -266,13 +266,13 @@ def native_frame(root, exe):
 
 
 def df_pill_pins():
-    from circuit_check import schematic
-    _, pins = schematic(Path(__file__).resolve().parent/"hardware/DF-Pill")
+    from src.schematic.circuit_check import schematic
+    _, pins = schematic(Path(__file__).resolve().parents[2]/"hardware/DF-Pill")
     return {key: net for key, (_, net) in pins.items()}
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(prog="schematic_cli.py",description="生成并验证模块化分区原理图")
+    parser=argparse.ArgumentParser(prog="pcb_mini.py schematic",description="生成并验证模块化分区原理图")
     parser.add_argument("--catalog",type=Path,required=True,help="包含 sch/Main/Parts.esch2 的商城选料工程目录")
     parser.add_argument("--frame",type=Path,help="提供图框的空白 .esch2 文件")
     parser.add_argument("--layout",type=Path,required=True,help="分区布局 JSON")

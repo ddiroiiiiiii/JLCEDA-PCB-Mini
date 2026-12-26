@@ -9,11 +9,11 @@ def number(value):
 if __name__ == "__main__":
     import sys
     if sys.argv[1:2]==["parts"]:
-        from lcsc import main
+        from src.parts.lcsc import main
         main(sys.argv[2:])
     elif sys.argv[1:2]==["schematic"]:
-        from schematic_cli import main
+        from src.schematic.schematic_cli import main
         main(sys.argv[2:])
     else:
-        from df_pill import main
+        from src.space.df_pill import main
         main()

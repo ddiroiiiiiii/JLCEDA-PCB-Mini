@@ -2,7 +2,7 @@ import unittest
 from tempfile import TemporaryDirectory
 from pathlib import Path
 from zipfile import ZipFile
-from consistency import inspect_project, value_key, export
+from src.schematic.consistency import inspect_project, value_key, export
 
 SAMPLE=Path(__file__).resolve().parents[1]/"tests"/"fixtures"/"audit.epru"
 

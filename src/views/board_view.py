@@ -1,7 +1,7 @@
 """Read-only overlay of one desktop run, in board coordinates."""
 import tkinter as tk
 from tkinter import ttk
-from space_report import flagged
+from src.views.space_report import flagged
 
 
 def overlay(board, sections):

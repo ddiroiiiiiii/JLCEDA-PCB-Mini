@@ -2,6 +2,8 @@
 
 把通用开发板改成能装进外壳的专用小板。先用开源 [DF-Pill](https://github.com/epchain/df-pill/tree/81b969e65d4da92e09bfd792473f16e52884fbc2) 做一个 STM32F103 通信板，保留串口、I²C、SPI、6 个 GPIO 和 SWD 调试口。
 
+**第一次打开项目？** 先看[项目地图](项目地图.md)，再看[案例文件说明](hardware/DF-Pill/README.md)。
+
 ## 设计顺序
 
 原理图 → PCB 布局 → 布线 → 查看 3D 装配 → 核对外壳空间。先确定接口和尺寸要求，最后用装配模型和实物判断能否装入。
@@ -28,10 +30,10 @@ python pcb_mini.py schematic --catalog private/STM32-Headers --df-pill --layout 
 
 ```sh
 python -m pip install -r requirements.txt
-python circuit_check.py
+python -m src.schematic.circuit_check
 python pcb_mini.py --size 25 40 --pins PB6 PB7 PA9 PA10
-python verify_board.py
-python assembly.py
+python -m src.pcb.verify_board
+python -m src.space.assembly
 ```
 
 ## 改小了多少

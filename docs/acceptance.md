@@ -2,7 +2,7 @@
 
 ## 按设计顺序验收
 
-1. **原理图**。先运行 `python circuit_check.py`。只读本案例的原理图文件，按固定引脚定义核对供电、复位、启动、SWD、通信、GPIO、去耦值和未接脚。当前支持单页、无旋转、网络标签直接接引脚的符号。另需通过嘉立创原理图检查。
+1. **原理图**。先运行 `python -m src.schematic.circuit_check`。只读本案例的原理图文件，按固定引脚定义核对供电、复位、启动、SWD、通信、GPIO、去耦值和未接脚。当前支持单页、无旋转、网络标签直接接引脚的符号。另需通过嘉立创原理图检查。
 2. **PCB 布局**。先核对原理图与 PCB 的器件、封装和网络，再复查器件朝向、去耦距离、板边焊线区及操作空间。
 3. **布线**。对照网表检查连通、回流路径、过孔和铜间距，再跑 PCB DRC。原理图变更后重新同步网表。
 4. **查看 3D 板**。逐项核对模型与实物料号，检查顶面、底面、侧面、引线和焊点。缺模型的部位需标明。
@@ -27,7 +27,7 @@
 | --- | --- |
 | `python pcb_mini.py --size 25 40 --pins PB6 PB7` | 2055 → 1000 mm²，U2.42 和 U2.43 分别接原板 P2.11 和 P2.10 |
 | `python pcb_mini.py --pins PA9 PA10` | PA10 原板还连 JP11.1。新板取消跳线，直连 J4.1 |
-| `python verify_board.py` | 14 个位号匹配，20 个未用引脚，91 个焊盘、41 个命名网络，最小异网铜间距 0.20 mm，铜到板边至少 0.60 mm |
+| `python -m src.pcb.verify_board` | 14 个位号匹配，20 个未用引脚，91 个焊盘、41 个命名网络，最小异网铜间距 0.20 mm，铜到板边至少 0.60 mm |
 
 前两条离线读取原板测量记录。若要从源文件重新测量，下载[指定提交的 PCB](https://github.com/epchain/df-pill/blob/81b969e65d4da92e09bfd792473f16e52884fbc2/device/df-pill/df-pill.kicad_pcb)，执行 `python pcb_mini.py df-pill.kicad_pcb --size 25 40`。原项目采用 The Unlicense，随附 KiCad 库另有许可，见[上游说明](https://github.com/epchain/df-pill#license)。
 
@@ -60,7 +60,7 @@
 | C7 | [CL10A106KP8NNNC](https://www.lcsc.com/product-detail/C19702.html) | 1 | [0.90](https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/43/CL10A106KP8NNNC_Spec.pdf) |
 | R1、R2 | [RC0603FR-0710KL](https://www.lcsc.com/product-detail/C98220.html) | 2 | [0.55](https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-0710KL) |
 
-运行 `python assembly.py`。按 [1 mm 成品板正公差 10%](https://jlcpcb.com/resources/pcb-thickness)、U2 最大高度 1.60 mm、焊后余量 0.20 mm 计算，裸装配预算 2.90 mm。引线从顶面平出，焊点、绝缘和固定胶的最高点限制在板面以上 3.00 mm，背面留 0.20 mm。总高预算 1.10 + max(1.80, 3.00) + 0.20 = 4.30 mm。5 mm 内剩余 0.70 mm。引线若越过板边，外壳还要留出弯折空间。首件应测量完整线束与板底之间的最大高度。
+运行 `python -m src.space.assembly`。按 [1 mm 成品板正公差 10%](https://jlcpcb.com/resources/pcb-thickness)、U2 最大高度 1.60 mm、焊后余量 0.20 mm 计算，裸装配预算 2.90 mm。引线从顶面平出，焊点、绝缘和固定胶的最高点限制在板面以上 3.00 mm，背面留 0.20 mm。总高预算 1.10 + max(1.80, 3.00) + 0.20 = 4.30 mm。5 mm 内剩余 0.70 mm。引线若越过板边，外壳还要留出弯折空间。首件应测量完整线束与板底之间的最大高度。
 
 ## 嘉立创 EDA 板级检查
 
@@ -87,7 +87,7 @@
 
 ## 上游工具
 
-[PCB 现场采集](../pcb_space.py) 通过外部进程调用 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 的 `easyeda health`、`easyeda pcb dump` 和 `easyeda pcb export-placement`，分别核对活动窗口、读取板图和导出贴片坐标。开发环境使用 v1.26.2。板图快照格式来自上游，DF-Pill 原板测量、尺寸预算和草案几何检查在本项目内完成。
+[PCB 现场采集](../src/space/pcb_space.py) 通过外部进程调用 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 的 `easyeda health`、`easyeda pcb dump` 和 `easyeda pcb export-placement`，分别核对活动窗口、读取板图和导出贴片坐标。开发环境使用 v1.26.2。板图快照格式来自上游，DF-Pill 原板测量、尺寸预算和草案几何检查在本项目内完成。
 
 Copyright (c) 2026 zhoushoujianwork and contributors。上游主体使用 [MIT 许可证](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/LICENSE)，连接器内的板图美化模块另按 Apache-2.0 授权，见[上游 NOTICE](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/NOTICE)。本仓库不分发其技能包、可执行程序或连接器。
 

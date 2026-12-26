@@ -2,10 +2,10 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from desktop import compute
-from pcb_space import read_json, analyze
-from shrink import evaluate, picture
-from review import review
+from src.views.desktop import compute
+from src.space.pcb_space import read_json, analyze
+from src.space.shrink import evaluate, picture
+from src.views.review import review
 
 ROOT = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
 

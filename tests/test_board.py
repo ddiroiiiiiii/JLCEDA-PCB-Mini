@@ -1,7 +1,7 @@
 import json
 import unittest
 from pathlib import Path
-from verify_board import verify
+from src.pcb.verify_board import verify
 
 BASE = Path(__file__).resolve().parents[1]/"hardware"/"DF-Pill"
 
@@ -35,21 +35,21 @@ class CircuitTests(unittest.TestCase):
         cls.pads = verify(BASE/"mini.kicad_pcb")[0]
 
     def test_complete(self):
-        from circuit_check import crosscheck
+        from src.schematic.circuit_check import crosscheck
         self.assertEqual(crosscheck(BASE,self.pads),(14,20))
 
     def test_swapped_uart(self):
-        from circuit_check import crosscheck
+        from src.schematic.circuit_check import crosscheck
         with self.assertRaisesRegex(ValueError,"J4"):
             crosscheck(BASE,{**self.pads,"J4.1":"PA9","J4.2":"PA10"})
 
     def test_nc_connected(self):
-        from circuit_check import crosscheck
+        from src.schematic.circuit_check import crosscheck
         with self.assertRaisesRegex(ValueError,"U2.2"):
             crosscheck(BASE,{**self.pads,"U2.2":"GND"})
 
     def test_wrong_capacitor(self):
-        from circuit_check import crosscheck
+        from src.schematic.circuit_check import crosscheck
         from tempfile import TemporaryDirectory
         from shutil import copyfile
         with TemporaryDirectory() as tmp:
@@ -62,17 +62,17 @@ class CircuitTests(unittest.TestCase):
 
 class AssemblyBudget(unittest.TestCase):
     def test_flat_wire(self):
-        from assembly import check_assembly
+        from src.space.assembly import check_assembly
         self.assertEqual(check_assembly(BASE)[:3], ("U2",2.9,4.3))
 
     def test_wire_too_high(self):
-        from assembly import check_assembly
+        from src.space.assembly import check_assembly
         with self.assertRaisesRegex(ValueError,"超出"):
             check_assembly(BASE,wire=3.8)
 
 class SchematicOnlyTests(unittest.TestCase):
     def test_without_board(self):
-        from circuit_check import schematic
+        from src.schematic.circuit_check import schematic
         from tempfile import TemporaryDirectory
         from shutil import copyfile
         with TemporaryDirectory() as tmp:
@@ -82,7 +82,7 @@ class SchematicOnlyTests(unittest.TestCase):
             self.assertEqual(len(pins),91)
 
     def test_faults_before_layout(self):
-        from circuit_check import schematic
+        from src.schematic.circuit_check import schematic
         from tempfile import TemporaryDirectory
         source = (BASE/"mini.kicad_sch").read_text("utf8")
         with TemporaryDirectory() as tmp:

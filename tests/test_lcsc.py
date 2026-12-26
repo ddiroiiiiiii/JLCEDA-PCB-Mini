@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from lcsc import requests, select, verify, check_sources, empty_project
+from src.parts.lcsc import requests, select, verify, check_sources, empty_project
 
 HIT = dict(code="C8734",mpn="STM32F103C8T6",uuid="d",libraryUuid="l",
            symbol="s",footprint="f",prefix="U?")

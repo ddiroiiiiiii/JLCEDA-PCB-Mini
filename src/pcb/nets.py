@@ -2,8 +2,8 @@
 from collections import defaultdict
 from shapely import LineString, Polygon, box, union_all
 from pcb_mini import number
-from pcb_space import MIL, EPS
-from selection import positive
+from src.space.pcb_space import MIL, EPS
+from src.parts.selection import positive
 
 
 def pin_check(data, cfg):

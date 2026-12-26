@@ -1,5 +1,5 @@
 import unittest
-from board_view import overlay
+from src.views.board_view import overlay
 
 
 class OverlayTests(unittest.TestCase):

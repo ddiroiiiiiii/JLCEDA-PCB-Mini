@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
-from pcb_space import read_json
-from review import review, render
+from src.space.pcb_space import read_json
+from src.views.review import review, render
 
 BASE = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
 

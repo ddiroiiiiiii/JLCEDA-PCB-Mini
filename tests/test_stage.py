@@ -1,7 +1,7 @@
 from pathlib import Path
 BASE = Path(__file__).resolve().parent/'fixtures'
 import unittest
-from selection import builtin, compare, selection
+from src.parts.selection import builtin, compare, selection
 
 
 class CatalogTests(unittest.TestCase):
@@ -21,7 +21,7 @@ class CatalogTests(unittest.TestCase):
 class LayoutViewTests(unittest.TestCase):
     def test_views(self):
         from pathlib import Path
-        from review import render, review, read_json
+        from src.views.review import render, review, read_json
         root = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
         raw, cfg = [read_json(root/f) for f in ("notch.json","layout.json")]
         cfg["layout"]["zones"][0]["name"] = "<H1>"
@@ -34,13 +34,13 @@ class LayoutViewTests(unittest.TestCase):
 class PathsTests(unittest.TestCase):
     def setUp(self):
         from pathlib import Path
-        from review import read_json
+        from src.views.review import read_json
         root = Path(__file__).resolve().parents[1]/"tests"/"fixtures"
         self.board = read_json(root/"branches.json")
         self.cfg = read_json(root/"paths.json")
 
     def row(self):
-        from review import review
+        from src.views.review import review
         return review(self.board,self.cfg)[0][3][0]
 
     def test_branch(self):
@@ -65,7 +65,7 @@ class PathsTests(unittest.TestCase):
 
 class DesktopTests(unittest.TestCase):
     def test_desktop_runner(self):
-        from desktop import compute
+        from src.views.desktop import compute
         from tempfile import TemporaryDirectory
         from pathlib import Path
         with TemporaryDirectory() as folder:
@@ -79,14 +79,14 @@ class DesktopTests(unittest.TestCase):
                 compute("快照",dict(snapshot=BASE/"notch.json"),out)
 
     def test_invalid_limit(self):
-        from desktop import compute
+        from src.views.desktop import compute
         from pathlib import Path
         with self.assertRaises(ValueError):
             compute("快照",dict(limit="nan"),Path("."))
 
 class OverrideTests(unittest.TestCase):
     def check_result(self, name, **kwargs):
-        from desktop import compute, read_json
+        from src.views.desktop import compute, read_json
         from tempfile import TemporaryDirectory
         from pathlib import Path
         with TemporaryDirectory() as folder:

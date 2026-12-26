@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from schematic_cli import documents, fix_no_connect, merge, plan
+from src.schematic.schematic_cli import documents, fix_no_connect, merge, plan
 
 
 def _esch(docs):
@@ -157,7 +157,7 @@ class SchematicCliTests(unittest.TestCase):
                 merge(None, catalog, frame, target, {"title": "T", "subtitle": "S"}, "A4", {"R2": [500, 400]})
 
     def test_real_header_sheet(self):
-        from schematic_cli import df_pill_pins
+        from src.schematic.schematic_cli import df_pill_pins
         import csv
         root = Path(__file__).resolve().parents[1] / "hardware/DF-Pill"
         pins = df_pill_pins()

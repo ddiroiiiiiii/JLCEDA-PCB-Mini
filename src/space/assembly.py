@@ -61,5 +61,5 @@ def check_assembly(folder, joint=0.20, wire=3.0, underside=0.20):
 
 
 if __name__=="__main__":
-    high,bare,total,gap,a,b=check_assembly(Path(__file__).parent/"hardware/DF-Pill")
+    high,bare,total,gap,a,b=check_assembly(Path(__file__).resolve().parents[2]/"hardware/DF-Pill")
     print(f"{high}: populated {bare:g} mm; wired budget {total:g} mm; min XY gap {gap:g} mm ({a}, {b})")

@@ -37,7 +37,7 @@ def main():
         if args.file:
             w, l, chip, pins = measure(args.file.read_bytes())
         else:
-            baseline = Path(__file__).parent/"hardware/DF-Pill/baseline.json"
+            baseline = Path(__file__).resolve().parents[2]/"hardware/DF-Pill/baseline.json"
             w, l, chip, pins = json.loads(baseline.read_text("utf8"))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

@@ -4,7 +4,7 @@ import io
 import unittest
 from unittest.mock import patch
 
-import df_pill
+from src.space import df_pill
 
 BOARD = b"""  (gr_line (start 1 2) (end 31 2) (layer Edge.Cuts))
   (gr_line (start 31 2) (end 31 70.5) (layer Edge.Cuts))

@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from pcb_space import analyze, placements, read_json, MIL
-from space_report import render
+from src.space.pcb_space import analyze, placements, read_json, MIL
+from src.views.space_report import render
 
 BASE = Path(__file__).resolve().parents[1] / "tests"/"fixtures"
 

@@ -1,9 +1,9 @@
 """Compare horizontal board trims without moving any board object."""
 from html import escape
 from shapely import Polygon, LineString, Point, box
-from pcb_space import MIL
+from src.space.pcb_space import MIL
 from pcb_mini import number
-from selection import positive
+from src.parts.selection import positive
 
 TOL = 1e-6  # mm, tolerate round-off in exported coordinates
 
