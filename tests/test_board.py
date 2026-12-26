@@ -69,3 +69,27 @@ class AssemblyBudget(unittest.TestCase):
         from assembly import check_assembly
         with self.assertRaisesRegex(ValueError,"超出"):
             check_assembly(BASE,wire=3.8)
+
+class SchematicOnlyTests(unittest.TestCase):
+    def test_without_board(self):
+        from circuit_check import schematic
+        from tempfile import TemporaryDirectory
+        from shutil import copyfile
+        with TemporaryDirectory() as tmp:
+            copyfile(BASE/"mini.kicad_sch",Path(tmp)/"mini.kicad_sch")
+            devices,pins = schematic(Path(tmp))
+            self.assertEqual(len(devices),14)
+            self.assertEqual(len(pins),91)
+
+    def test_faults_before_layout(self):
+        from circuit_check import schematic
+        from tempfile import TemporaryDirectory
+        source = (BASE/"mini.kicad_sch").read_text("utf8")
+        with TemporaryDirectory() as tmp:
+            for wrong in ["+3V3","BOOT0","NRST","PA10","PA14"]:
+                with self.subTest(wrong=wrong):
+                    broken = source.replace(f'(label "{wrong}"', '(label "GND"',1)
+                    self.assertNotEqual(source,broken)
+                    (Path(tmp)/"mini.kicad_sch").write_text(broken,"utf8")
+                    with self.assertRaisesRegex(ValueError,"应接"):
+                        schematic(Path(tmp))
