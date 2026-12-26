@@ -7,5 +7,10 @@ def number(value):
     return value
 
 if __name__ == "__main__":
-    from df_pill import main
-    main()
+    import sys
+    if sys.argv[1:2]==["parts"]:
+        from lcsc import main
+        main(sys.argv[2:])
+    else:
+        from df_pill import main
+        main()

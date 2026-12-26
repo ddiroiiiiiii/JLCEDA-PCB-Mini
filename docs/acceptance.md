@@ -74,3 +74,9 @@
 [PCB 现场采集](../pcb_space.py) 通过外部进程调用 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 的 `easyeda health`、`easyeda pcb dump` 和 `easyeda pcb export-placement`，分别核对活动窗口、读取板图和导出贴片坐标。开发环境使用 v1.26.2。板图快照格式来自上游，DF-Pill 原板测量、尺寸预算和草案几何检查在本项目内完成。
 
 Copyright (c) 2026 zhoushoujianwork and contributors。上游主体使用 [MIT 许可证](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/LICENSE)，连接器内的板图美化模块另按 Apache-2.0 授权，见[上游 NOTICE](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/NOTICE)。本仓库不分发其技能包、可执行程序或连接器。
+
+## 立创商城器件调用
+
+2026-12-26 使用嘉立创专业版 4.1.128 的 `lib_Device.getByLcscIds` 和 `sch_PrimitiveComponent.create` 直接放置库器件。执行 README 的 BOM 示例并追加 C124378 可复现混合选料页。实际验证 11 个实例、7 种料号。主控 C8734 有 48 个引脚，9 个阻容实例各 2 脚，测试排针 C124378 有 4 脚。仅使用 BOM 时生成 10 个实例，不含排针。
+
+重开后按位号、C 编号和型号核对器件，检查符号、封装、引脚存在，并按来源标识比对库文件和已有的 3D 模型引用。模型引用不代表已加载 3D 实体。仅验证过单单元器件，固定网格供选料预览。此命令不迁移旧图网络、不进行布线。已有草案的焊线焊盘不参与选料。公开仓库只提供代码与 BOM，运行时由用户的 EDA 客户端获取器件。
