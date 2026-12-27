@@ -14,6 +14,9 @@ if __name__ == "__main__":
     elif sys.argv[1:2]==["schematic"]:
         from src.schematic.schematic_cli import main
         main(sys.argv[2:])
+    elif sys.argv[1:2]==["route"]:
+        from src.pcb.route import main
+        main(sys.argv[2:])
     elif sys.argv[1:2]==["place"]:
         from src.pcb.place import main
         main(sys.argv[2:])

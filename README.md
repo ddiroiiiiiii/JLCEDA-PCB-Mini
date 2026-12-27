@@ -20,7 +20,7 @@ python pcb_mini.py schematic --catalog private/STM32-Headers --df-pill --layout 
 
 1. `parts` 从立创商城库放置 14 颗器件，包括 J1–J4 四组 2.0 mm 弯插排针。选料页未接线。
 2. `schematic` 读取随附案例的引脚连接，自动创建图框、按六个功能区排版接线，保存重开后核对网表并运行原理图 DRC。两次 `--out` 都要指定尚不存在的目录。
-3. 打开 `private/STM32-Modular/STM32-Modular.eprj3` 或查看预览目录的 PNG 和 SVG。案例预期为 A4、91 个引脚，其中 20 个标记未连接，DRC 通过且无报告项。排针版已有 PCB 布局草案，尚未布线或验证 5 mm 限高。
+3. 打开 `private/STM32-Modular/STM32-Modular.eprj3` 或查看预览目录的 PNG 和 SVG。案例预期为 A4、91 个引脚，其中 20 个标记未连接，DRC 通过且无报告项。排针版的 5 mm 限高仍待实物验证。
 
 自备 BOM 每行一个位号，必填 Ref、LCSC，建议填 MPN 精确匹配。Qty 为 0 的行跳过。每次 1–50 颗，匹配不唯一时停止。自定义接线时，把 `--df-pill` 换成 `--nets 文件路径`，JSON 按引脚写全连接，例如 `{"U2.1":"+3V3","U2.2":"NC"}`，并按案例格式提供对应布局。
 
@@ -35,6 +35,16 @@ python pcb_mini.py place --source private/STM32-Modular --out private/STM32-Layo
 命令仅支持本案例的单页商城工程。它复制工程，创建 25 × 40 mm PCB，按固定坐标放置器件，再重开检查 14 个料号、方向、模型引用和 91 个焊盘。输出目录内打开原名的 `.eprj3`。若失败，请检查报错，重试时使用新目录。
 
 预期只剩 71 项未布线连接提示。左右排针朝外，按封装丝印估算含针尖宽约 33.01 mm，未计对配插头。若外壳内宽只有 25 mm，当前方案需要修改。暂不可直接投板。
+
+## 排针版双层布线
+
+```sh
+python pcb_mini.py route --source private/STM32-Layout --out private/STM32-Routed --preview private/STM32-Routed/STM32-Routed.svg
+```
+
+仅适用上一步的固定布局。输出目录必须尚不存在。默认离线写入走线与通孔，不覆铜。程序回读检查 21 网、71 个连接脚、20 个悬空脚和铜间距。SVG 两层均按顶视方向绘制。
+
+追加 `--eda "客户端完整路径/lceda-pro.exe"` 可在副本中保存、重开并检查严格板级 DRC。成功需同时返回 `drc: true` 和 `findings: []`。离线结果中的 `null` 表示未执行客户端检查。
 
 ## 离线核对旧版焊线 PCB
 

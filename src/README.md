@@ -16,7 +16,7 @@
 
 ## [布局与走线检查](pcb/)
 
-[place.py](pcb/place.py) 生成 DF-Pill 排针版布局。检查器件位置和引脚连接，分析走线路径。这里的检查不会自动重布整板。
+[place.py](pcb/place.py) 生成 DF-Pill 排针版布局。[route.py](pcb/route.py) 将固定双层布线写入布局副本，可导出 SVG 并用 `--eda` 执行严格 DRC。`verify(Path(...))` 离线核对该版 `.epcb2` 的焊盘网络、走线、过孔和板边距。
 
 [layout_review.py](pcb/layout_review.py) · [nets.py](pcb/nets.py) · [paths_review.py](pcb/paths_review.py) · [verify_board.py](pcb/verify_board.py)
 
