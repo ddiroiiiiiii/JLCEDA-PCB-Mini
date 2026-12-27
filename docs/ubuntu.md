@@ -31,6 +31,6 @@ python pcb_mini.py route --source private/STM32-Layout --out private/Ubuntu-Repl
 
 ## 3. 连接嘉立创 EDA
 
-按[官方说明](https://prodocs.lceda.cn/cn/faq/client/index.html)安装 Linux 专业版并确认能访问商城库。先运行实际可执行文件的 `--help`，核对该版本提供 `open`、`invoke` 和 `session` 命令。按[首页](../README.md)运行时，给各条需要客户端的命令加上 `--eda "/实际路径/客户端可执行文件"`。已有同名工程时换一个输出目录。
+按[官方说明](https://prodocs.lceda.cn/cn/faq/client/index.html)安装 Linux 专业版并确认能访问商城库。先运行实际可执行文件的 `--help`，核对该版本提供 `open`、`invoke` 和 `session` 命令。按[首页](../README.md)运行时，给各条需要客户端的命令加上 `--eda "/实际路径/客户端可执行文件"`（若已安装至 `/usr/local/bin/lceda-pro`，直接用默认或 `--eda lceda-pro` 即可）。已有同名工程时换一个输出目录。
 
-`parts`、`schematic`、`place` 和在线 DRC 之前使用 Windows 专业版 4.1.128 验证，Linux 客户端兼容性仍待实测。仅开发 Python 算法、运行测试或用已有布局离线布线时无需启动客户端。
+2026-12-27 已在 Ubuntu 22.04（Python 3.10.12）+ Linux 专业版 `4.1.140.8cc86230` 上实测通过：`pcb_mini.py route --eda /usr/local/bin/lceda-pro` 在线保存重开严格板级 DRC 返回 `drc: true`、`findings: []`；`pcb_mini.py parts C8734` 在 `HALF_OFFLINE` 模式下可正常查询立创商城库；`pcb_ManufactureData` 可无头导出 OBJ/STEP 3D 模型、Gerber+钻孔、BOM、CPL、iBOM 及 PCB 信息表。仅开发 Python 算法、运行测试或用已有布局离线布线时无需启动客户端。

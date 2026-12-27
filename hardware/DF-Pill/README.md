@@ -4,11 +4,13 @@
 
 ## 当前设计 · 四组弯插排针
 
-- [bom-headers.csv](bom-headers.csv) 决定选什么器件。14 颗器件中，J1 至 J4 是排针。
+- [bom-headers.csv](bom-headers.csv) 决定选什么器件。9 种料号共 14 颗器件，其中 J1 至 J4 是 2.0 mm 弯插排针。
 - [layout.json](layout.json) 决定原理图的标题、分区和器件位置。它不控制 PCB 上的实际位置。
 - [mini.kicad_sch](mini.kicad_sch) 提供共用的电气连接。CLI 读取并检查它，再用商城器件生成嘉立创原理图。
+- [enclosure.json](enclosure.json) 定义面向该排针板的超薄双侧开窗目标外壳（内腔 `27 × 42 × 5 mm`，外尺寸 `30 × 45 × 8 mm`，底支撑柱 `0.70 mm`，焊后剪脚 ≤ `0.50 mm`）。
+- 展示图：[preview-3d-assembled.png](preview-3d-assembled.png)（板入壳 3D 装配）、[routed-headers.svg](routed-headers.svg)（双层布线）、[preview-3d-iso.png](preview-3d-iso.png)（3D 轴测）、[preview-3d-side.png](preview-3d-side.png)（X-Z 端面剖面）、[enclosure-fit.svg](enclosure-fit.svg)（外壳装配与剪脚干涉图）。
 
-按[首页步骤](../../README.md)生成 A4 原理图。当前排针版完成了原理图检查，已生成双侧排针 PCB 布局草案。布线、3D 装配和整板高度仍待验证。
+按[首页步骤](../../README.md)可完整复现：`parts → schematic → place → route → check3d → export → report`。当前排针版已完成原理图与双层 PCB 严格 DRC（Windows 4.1.128 & Ubuntu 4.1.140 双端 0 错 0 警）、14/14 实体 3D 模型与参数化四窗外壳 STL 零干涉验收、`C7` 3.3 V 直流偏压核对、Gerber/BOM/CPL/iBOM/STEP 生产资料包审计与离线 HTML 工程验收报告。实物打样与上电实测暂未实施。
 
 ## 旧设计 · 焊线焊盘
 

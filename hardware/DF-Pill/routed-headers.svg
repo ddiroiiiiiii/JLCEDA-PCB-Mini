@@ -1,0 +1,1185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 86 52" width="2064" height="1248">
+<rect width="86" height="52" fill="#0c1522"/>
+<g font-family="Consolas,monospace" fill="#e5edf6" text-anchor="middle">
+<g transform="translate(9 7)">
+<text x="12.5" y="-3.6" font-size="1.6" fill="#ff7059">TOP / L1</text>
+<text x="12.5" y="-1.5" font-size=".85">DF-PILL   /   25 × 40 mm</text>
+<rect width="25" height="40" fill="#172638" stroke="#94a9bc" stroke-width=".12"/>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="3.000000096" y1="21.999999942" x2="4.40000009" y2="21.999999942" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="4.40000009" y1="21.999999942" x2="5.999999938" y2="23.600000043999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="5.999999938" y1="23.600000043999998" x2="7.249999977999999" y2="23.600000043999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="7.249999977999999" y1="23.600000043999998" x2="8.049999902" y2="22.80000012" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="8.049999902" y1="22.80000012" x2="9.699999904" y2="22.80000012" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="9.699999904" y1="22.80000012" x2="9.699999904" y2="24.250000014" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="9.699999904" y1="24.250000014" x2="8.949999879999998" y2="25.000000038" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="8.949999879999998" y1="25.000000038" x2="8.949999879999998" y2="26.100000124" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="8.949999879999998" y1="26.100000124" x2="10.650000036" y2="27.800000026" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.650000036" y1="27.800000026" x2="12.900000107999999" y2="27.800000026" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="12.900000107999999" y1="27.800000026" x2="12.900000107999999" y2="29.499999927999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="9.699999904" y1="22.80000012" x2="10.250000074" y2="22.24999995" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.250000074" y1="22.24999995" x2="10.250000074" y2="19.449999962" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.250000074" y1="19.449999962" x2="10.250000074" y2="19.150000054" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.250000074" y1="19.150000054" x2="9.699999904" y2="18.599999884" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="9.699999904" y1="18.599999884" x2="9.699999904" y2="14.899999917999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="9.699999904" y1="14.899999917999997" x2="10.599999882" y2="13.99999994" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.599999882" y1="13.99999994" x2="10.599999882" y2="11.599999914" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.599999882" y1="11.599999914" x2="3.000000096" y2="3.999999874" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="10.250000074" y1="19.449999962" x2="11.500000113999999" y2="18.199999922" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="11.500000113999999" y1="18.199999922" x2="14.300000101999998" y2="18.199999922" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="14.300000101999998" y1="18.199999922" x2="15.29999988" y2="17.199999889999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="15.29999988" y1="17.199999889999997" x2="17.579999892" y2="17.199999889999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="17.579999892" y1="17.199999889999997" x2="18.150000021999997" y2="17.77000002" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="18.150000021999997" y1="17.77000002" x2="18.150000021999997" y2="18.199999922" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="18.150000021999997" y1="18.199999922" x2="18.599999884" y2="18.199999922" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="18.599999884" y1="18.199999922" x2="21.59999998" y2="18.199999922" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="21.59999998" y1="18.199999922" x2="21.800000088" y2="18.000000068" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="13.749999932" y1="25.130000031999998" x2="13.749999932" y2="25.3500001" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="13.749999932" y1="25.3500001" x2="14.499999955999998" y2="26.100000124" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="14.499999955999998" y1="26.100000124" x2="14.350000002" y2="26.100000124" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="14.350000002" y1="26.100000124" x2="12.900000107999999" y2="27.550000018000002" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> +3V3</title>
+<line x1="12.900000107999999" y1="27.550000018000002" x2="12.900000107999999" y2="27.800000026" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="13.249999916" y1="24.250000014" x2="13.249999916" y2="22.749999966" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="11.000000098" y1="26.100000124" x2="10.049999966" y2="26.100000124" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="15.899999949999998" y1="26.100000124" x2="15.899999949999998" y2="27.099999901999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="15.899999949999998" y1="27.099999901999997" x2="15.20000008" y2="27.800000026" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="15.20000008" y1="27.800000026" x2="14.300000101999998" y2="27.800000026" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="14.300000101999998" y1="27.800000026" x2="14.300000101999998" y2="29.499999927999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="14.300000101999998" y1="29.499999927999998" x2="14.300000101999998" y2="29.80000009" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="14.300000101999998" y1="29.80000009" x2="13.599999978000001" y2="30.499999959999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="13.599999978000001" y1="30.499999959999997" x2="10.900000044" y2="30.499999959999997" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="10.900000044" y1="30.499999959999997" x2="8.600000071999998" y2="28.199999988" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="8.25000001" y1="22.20000005" x2="6.3999999" y2="22.20000005" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="6.3999999" y1="22.20000005" x2="5.200000014" y2="20.99999991" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="5.200000014" y1="20.99999991" x2="3.999999874" y2="20.99999991" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="3.999999874" y1="20.99999991" x2="3.000000096" y2="19.999999878" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="6.3999999" y1="18.049999967999998" x2="5.300000067999999" y2="18.049999967999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="18.599999884" y1="22.050000095999998" x2="18.599999884" y2="23.54999989" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="16.750000028" y1="17.750000059999998" x2="15.749999996" y2="17.750000059999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="15.749999996" y1="17.750000059999998" x2="15.20000008" y2="18.299999976" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="18.599999884" y1="16.799999928" x2="18.599999884" y2="15.799999896" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="10.250000074" y1="15.749999996" x2="10.250000074" y2="16.949999881999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="10.250000074" y1="16.949999881999997" x2="10.650000036" y2="17.350000098" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="9.199999888" y1="13.899999886" x2="8.20000011" y2="13.899999886" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="3.000000096" y1="19.999999878" x2="3.3499999039999997" y2="19.999999878" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> GND</title>
+<line x1="3.3499999039999997" y1="19.999999878" x2="5.300000067999999" y2="18.049999967999998" stroke="#ff7059" stroke-width="0.399999962" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> NRST</title>
+<line x1="12.749999899999999" y1="24.250000014" x2="12.749999899999999" y2="25.750000061999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> NRST</title>
+<line x1="12.749999899999999" y1="25.750000061999998" x2="12.400000091999999" y2="26.100000124" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB2</title>
+<line x1="16.750000028" y1="19.250000108" x2="18.000000068" y2="19.250000108" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB2</title>
+<line x1="18.000000068" y1="19.250000108" x2="18.599999884" y2="19.849999924000002" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB2</title>
+<line x1="18.599999884" y1="19.849999924000002" x2="18.599999884" y2="20.550000047999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> BOOT0</title>
+<line x1="8.25000001" y1="20.749999902" x2="6.99999997" y2="20.749999902" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> BOOT0</title>
+<line x1="6.99999997" y1="20.749999902" x2="6.3999999" y2="20.150000086" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> BOOT0</title>
+<line x1="6.3999999" y1="20.150000086" x2="6.3999999" y2="19.550000016" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA14</title>
+<line x1="8.25000001" y1="17.250000044" x2="6.600000007999999" y2="17.250000044" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA14</title>
+<line x1="6.600000007999999" y1="17.250000044" x2="5.349999968" y2="16.000000003999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA14</title>
+<line x1="5.349999968" y1="16.000000003999997" x2="3.000000096" y2="16.000000003999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA0</title>
+<line x1="14.249999948000001" y1="24.250000014" x2="14.249999948000001" y2="22.099999996" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA0</title>
+<line x1="14.249999948000001" y1="22.099999996" x2="13.99999994" y2="21.849999988" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA1</title>
+<line x1="14.749999963999999" y1="24.250000014" x2="14.749999963999999" y2="21.249999917999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA1</title>
+<line x1="14.749999963999999" y1="21.249999917999997" x2="14.600000009999999" y2="21.099999964" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA2</title>
+<line x1="15.249999979999998" y1="24.250000014" x2="15.249999979999998" y2="22.89999992" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA2</title>
+<line x1="15.249999979999998" y1="22.89999992" x2="15.450000088000001" y2="22.700000065999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> NRST</title>
+<line x1="12.749999899999999" y1="24.250000014" x2="12.749999899999999" y2="23.200000082" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> NRST</title>
+<line x1="12.749999899999999" y1="23.200000082" x2="11.900000076" y2="22.350000003999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA9</title>
+<line x1="12.749999899999999" y1="15.749999996" x2="12.749999899999999" y2="14.249999948000001" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA9</title>
+<line x1="12.749999899999999" y1="14.249999948000001" x2="19.0000001" y2="8.000000001999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA9</title>
+<line x1="19.0000001" y1="8.000000001999998" x2="21.999999942" y2="8.000000001999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA10</title>
+<line x1="12.249999884" y1="15.749999996" x2="12.249999884" y2="13.249999916" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB1</title>
+<line x1="16.750000028" y1="19.750000124" x2="15.950000103999999" y2="19.750000124" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB1</title>
+<line x1="15.950000103999999" y1="19.750000124" x2="15.549999887999999" y2="19.349999907999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB1</title>
+<line x1="15.549999887999999" y1="19.349999907999997" x2="15.050000125999999" y2="19.349999907999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB0</title>
+<line x1="16.750000028" y1="20.249999886" x2="15.399999934" y2="20.249999886" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB0</title>
+<line x1="15.399999934" y1="20.249999886" x2="15.350000033999999" y2="20.199999985999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA3</title>
+<line x1="16.750000028" y1="22.749999966" x2="16.750000028" y2="26.949999948" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA3</title>
+<line x1="16.750000028" y1="26.949999948" x2="21.800000088" y2="32.000000007999994" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA4</title>
+<line x1="16.750000028" y1="22.24999995" x2="17.83499989" y2="22.24999995" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA4</title>
+<line x1="17.83499989" y1="22.24999995" x2="17.83499989" y2="26.035" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA4</title>
+<line x1="17.83499989" y1="26.035" x2="21.800000088" y2="29.999999944000002" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA7</title>
+<line x1="16.750000028" y1="20.749999902" x2="17.500000051999997" y2="20.749999902" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA7</title>
+<line x1="17.500000051999997" y1="20.749999902" x2="18.049999967999998" y2="21.300000072" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA7</title>
+<line x1="18.049999967999998" y1="21.300000072" x2="19.250000108" y2="21.300000072" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA7</title>
+<line x1="19.250000108" y1="21.300000072" x2="21.800000088" y2="23.850000052" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA7</title>
+<line x1="21.800000088" y1="23.850000052" x2="21.800000088" y2="24.000000006" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA6</title>
+<line x1="16.750000028" y1="21.249999917999997" x2="15.700000095999998" y2="21.249999917999997" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA6</title>
+<line x1="15.700000095999998" y1="21.249999917999997" x2="15.450000088000001" y2="20.99999991" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA5</title>
+<line x1="16.750000028" y1="21.749999933999998" x2="15.549999887999999" y2="21.749999933999998" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA5</title>
+<line x1="15.549999887999999" y1="21.749999933999998" x2="15.450000088000001" y2="21.849999988" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB6</title>
+<line x1="8.25000001" y1="19.750000124" x2="9.250000042" y2="19.750000124" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB6</title>
+<line x1="9.250000042" y1="19.750000124" x2="9.50000005" y2="19.500000116" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB7</title>
+<line x1="8.25000001" y1="20.249999886" x2="9.250000042" y2="20.249999886" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PB7</title>
+<line x1="9.250000042" y1="20.249999886" x2="9.50000005" y2="20.499999894" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> BOOT0</title>
+<line x1="6.3999999" y1="19.550000016" x2="5.249999914" y2="19.550000016" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="3.000000096" y1="18.000000068" x2="1.1999998859999998" y2="16.200000112" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="1.1999998859999998" y1="16.200000112" x2="1.1999998859999998" y2="3.599999912" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="1.1999998859999998" y1="3.599999912" x2="2.400000026" y2="2.400000026" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="2.400000026" y1="2.400000026" x2="4.40000009" y2="2.400000026" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="4.40000009" y1="2.400000026" x2="11.599999914" y2="9.600000104" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="11.599999914" y1="9.600000104" x2="11.599999914" y2="14.670000124000001" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="11.599999914" y1="14.670000124000001" x2="10.750000089999999" y2="14.670000124000001" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#ff7059"><title> PA13</title>
+<line x1="10.750000089999999" y1="14.670000124000001" x2="10.750000089999999" y2="15.749999996" stroke="#ff7059" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.1 +3V3</title>
+<line x1="9.7498912" y1="23.6348543" x2="9.7498912" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.2 NC</title>
+<line x1="10.250144200000001" y1="23.6348543" x2="10.250144200000001" y2="24.864849300000003" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.3 NC</title>
+<line x1="10.7498892" y1="23.6348543" x2="10.7498892" y2="24.864849300000003" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.4 NC</title>
+<line x1="11.250142199999999" y1="23.6348543" x2="11.250142199999999" y2="24.864849300000003" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.5 NC</title>
+<line x1="11.7498872" y1="23.6348543" x2="11.7498872" y2="24.864849300000003" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.6 NC</title>
+<line x1="12.2501402" y1="23.6348543" x2="12.2501402" y2="24.864849300000003" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.7 NRST</title>
+<line x1="12.7498598" y1="23.6348543" x2="12.7498598" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.8 GND</title>
+<line x1="13.2501128" y1="23.6348543" x2="13.2501128" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.9 +3V3</title>
+<line x1="13.749857800000001" y1="23.6348543" x2="13.749857800000001" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.10 PA0</title>
+<line x1="14.2501108" y1="23.6348543" x2="14.2501108" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.11 PA1</title>
+<line x1="14.749855799999999" y1="23.6348543" x2="14.749855799999999" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.12 PA2</title>
+<line x1="15.2501088" y1="23.6348543" x2="15.2501088" y2="24.864849300000003" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.13 PA3</title>
+<line x1="16.1349813" y1="22.750134199999998" x2="17.364976300000002" y2="22.750134199999998" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.14 PA4</title>
+<line x1="16.1348543" y1="22.2500082" x2="17.364849300000003" y2="22.2500082" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.15 PA5</title>
+<line x1="16.1349813" y1="21.7501362" x2="17.364976300000002" y2="21.7501362" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.16 PA6</title>
+<line x1="16.1348543" y1="21.2500102" x2="17.364849300000003" y2="21.2500102" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.17 PA7</title>
+<line x1="16.1349813" y1="20.7501382" x2="17.364976300000002" y2="20.7501382" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.18 PB0</title>
+<line x1="16.1348543" y1="20.2500122" x2="17.364849300000003" y2="20.2500122" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.19 PB1</title>
+<line x1="16.135006699999998" y1="19.7501402" x2="17.3650017" y2="19.7501402" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.20 PB2</title>
+<line x1="16.1348797" y1="19.2500142" x2="17.3648747" y2="19.2500142" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.21 NC</title>
+<line x1="16.135006699999998" y1="18.7501422" x2="17.3650017" y2="18.7501422" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.22 NC</title>
+<line x1="16.1348797" y1="18.2500162" x2="17.3648747" y2="18.2500162" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.23 GND</title>
+<line x1="16.135006699999998" y1="17.7501442" x2="17.3650017" y2="17.7501442" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.24 +3V3</title>
+<line x1="16.1348797" y1="17.2500182" x2="17.3648747" y2="17.2500182" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.25 NC</title>
+<line x1="15.2501088" y1="15.1351507" x2="15.2501088" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.26 NC</title>
+<line x1="14.749855799999999" y1="15.1351507" x2="14.749855799999999" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.27 NC</title>
+<line x1="14.2501108" y1="15.1351507" x2="14.2501108" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.28 NC</title>
+<line x1="13.749857800000001" y1="15.1351507" x2="13.749857800000001" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.29 NC</title>
+<line x1="13.2501128" y1="15.1351507" x2="13.2501128" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.30 PA9</title>
+<line x1="12.7498598" y1="15.1351507" x2="12.7498598" y2="16.3651457" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.31 PA10</title>
+<line x1="12.2501402" y1="15.1351507" x2="12.2501402" y2="16.3651457" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.32 NC</title>
+<line x1="11.7498872" y1="15.1351507" x2="11.7498872" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.33 NC</title>
+<line x1="11.250142199999999" y1="15.1351507" x2="11.250142199999999" y2="16.3651457" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.34 PA13</title>
+<line x1="10.7498892" y1="15.1351507" x2="10.7498892" y2="16.3651457" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.35 GND</title>
+<line x1="10.250144200000001" y1="15.1351507" x2="10.250144200000001" y2="16.3651457" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.36 +3V3</title>
+<line x1="9.7498912" y1="15.1351507" x2="9.7498912" y2="16.3651457" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.37 PA14</title>
+<line x1="7.635023699999999" y1="17.249865800000002" x2="8.865018699999998" y2="17.249865800000002" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.38 NC</title>
+<line x1="7.6351507" y1="17.7499918" x2="8.8651457" y2="17.7499918" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.39 NC</title>
+<line x1="7.635023699999999" y1="18.2498638" x2="8.865018699999998" y2="18.2498638" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.40 NC</title>
+<line x1="7.6351507" y1="18.7499898" x2="8.8651457" y2="18.7499898" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.41 NC</title>
+<line x1="7.635023699999999" y1="19.2498618" x2="8.865018699999998" y2="19.2498618" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.42 PB6</title>
+<line x1="7.6351507" y1="19.7499878" x2="8.8651457" y2="19.7499878" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.43 PB7</title>
+<line x1="7.6349983" y1="20.2498598" x2="8.8649933" y2="20.2498598" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.44 BOOT0</title>
+<line x1="7.6351252999999994" y1="20.7499858" x2="8.8651203" y2="20.7499858" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.45 NC</title>
+<line x1="7.6349983" y1="21.2498578" x2="8.8649933" y2="21.2498578" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#96a3b5"><title>U2.46 NC</title>
+<line x1="7.6351252999999994" y1="21.7499838" x2="8.8651203" y2="21.7499838" stroke="#96a3b5" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.47 GND</title>
+<line x1="7.6349983" y1="22.2498558" x2="8.8649933" y2="22.2498558" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>U2.48 +3V3</title>
+<line x1="7.6351252999999994" y1="22.7499818" x2="8.8651203" y2="22.7499818" stroke="#f6ce7a" stroke-width="0.270002" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>J1.1 +3V3</title>
+<rect x="2.2000016000000002" y="3.200019600000001" width="1.5999967999999996" height="1.5999967999999996"/>
+<circle cx="3.0" cy="4.000018000000001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="4.270018" font-size=".78" text-anchor="end">J1.1 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J1.2 GND</title>
+<circle cx="3.0" cy="6.000014000000001" r="0.7999983999999999"/>
+<circle cx="3.0" cy="6.000014000000001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="6.2700140000000015" font-size=".78" text-anchor="end">J1.2 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J1.3 NRST</title>
+<circle cx="3.0" cy="8.00001" r="0.7999983999999999"/>
+<circle cx="3.0" cy="8.00001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="8.27001" font-size=".78" text-anchor="end">J1.3 NRST</text>
+</g>
+<g fill="#f6ce7a"><title>J1.4 BOOT0</title>
+<circle cx="3.0" cy="10.000005999999999" r="0.7999983999999999"/>
+<circle cx="3.0" cy="10.000005999999999" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="10.270005999999999" font-size=".78" text-anchor="end">J1.4 BOOT0</text>
+</g>
+<g fill="#f6ce7a"><title>J1.5 PB7</title>
+<circle cx="3.0" cy="12.0000274" r="0.7999983999999999"/>
+<circle cx="3.0" cy="12.0000274" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="12.2700274" font-size=".78" text-anchor="end">J1.5 PB7</text>
+</g>
+<g fill="#f6ce7a"><title>J1.6 PB6</title>
+<circle cx="3.0" cy="14.0000234" r="0.7999983999999999"/>
+<circle cx="3.0" cy="14.0000234" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="14.2700234" font-size=".78" text-anchor="end">J1.6 PB6</text>
+</g>
+<g fill="#f6ce7a"><title>J1.7 PA14</title>
+<circle cx="3.0" cy="16.0000194" r="0.7999983999999999"/>
+<circle cx="3.0" cy="16.0000194" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="16.2700194" font-size=".78" text-anchor="end">J1.7 PA14</text>
+</g>
+<g fill="#f6ce7a"><title>J1.8 PA13</title>
+<circle cx="3.0" cy="18.0000154" r="0.7999983999999999"/>
+<circle cx="3.0" cy="18.0000154" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="18.2700154" font-size=".78" text-anchor="end">J1.8 PA13</text>
+</g>
+<g fill="#f6ce7a"><title>J1.9 GND</title>
+<circle cx="3.0" cy="20.000011399999998" r="0.7999983999999999"/>
+<circle cx="3.0" cy="20.000011399999998" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="20.270011399999998" font-size=".78" text-anchor="end">J1.9 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J1.10 +3V3</title>
+<circle cx="3.0" cy="22.0000074" r="0.7999983999999999"/>
+<circle cx="3.0" cy="22.0000074" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="22.2700074" font-size=".78" text-anchor="end">J1.10 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J3.3 PA2</title>
+<circle cx="3.0" cy="33.999996" r="0.762"/>
+<circle cx="3.0" cy="33.999996" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="34.269996000000006" font-size=".78" text-anchor="end">J3.3 PA2</text>
+</g>
+<g fill="#f6ce7a"><title>J3.2 PA1</title>
+<circle cx="3.0" cy="32.0" r="0.762"/>
+<circle cx="3.0" cy="32.0" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="32.27" font-size=".78" text-anchor="end">J3.2 PA1</text>
+</g>
+<g fill="#f6ce7a"><title>J3.1 PA0</title>
+<rect x="2.238" y="29.238004" width="1.524" height="1.524000000000001"/>
+<circle cx="3.0" cy="30.000004" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="30.270004" font-size=".78" text-anchor="end">J3.1 PA0</text>
+</g>
+<g fill="#f6ce7a"><title>J2.1 GND</title>
+<rect x="21.0498745" y="33.2499855" width="1.4999970000000005" height="1.4999969999999934"/>
+<circle cx="21.799873" cy="33.999984" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="34.269984" font-size=".78" text-anchor="start">J2.1 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J2.2 PA3</title>
+<circle cx="21.799873" cy="31.999988000000002" r="0.7499985"/>
+<circle cx="21.799873" cy="31.999988000000002" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="32.269988000000005" font-size=".78" text-anchor="start">J2.2 PA3</text>
+</g>
+<g fill="#f6ce7a"><title>J2.3 PA4</title>
+<circle cx="21.799873" cy="29.999992" r="0.7499985"/>
+<circle cx="21.799873" cy="29.999992" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="30.269992" font-size=".78" text-anchor="start">J2.3 PA4</text>
+</g>
+<g fill="#f6ce7a"><title>J2.4 PA5</title>
+<circle cx="21.799873" cy="27.999996" r="0.7499985"/>
+<circle cx="21.799873" cy="27.999996" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="28.269996" font-size=".78" text-anchor="start">J2.4 PA5</text>
+</g>
+<g fill="#f6ce7a"><title>J2.5 PA6</title>
+<circle cx="21.799873" cy="25.9999746" r="0.7499985"/>
+<circle cx="21.799873" cy="25.9999746" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="26.2699746" font-size=".78" text-anchor="start">J2.5 PA6</text>
+</g>
+<g fill="#f6ce7a"><title>J2.6 PA7</title>
+<circle cx="21.799873" cy="23.9999786" r="0.7499985"/>
+<circle cx="21.799873" cy="23.9999786" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="24.269978599999998" font-size=".78" text-anchor="start">J2.6 PA7</text>
+</g>
+<g fill="#f6ce7a"><title>J2.7 PB0</title>
+<circle cx="21.799873" cy="21.9999826" r="0.7499985"/>
+<circle cx="21.799873" cy="21.9999826" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="22.2699826" font-size=".78" text-anchor="start">J2.7 PB0</text>
+</g>
+<g fill="#f6ce7a"><title>J2.8 PB1</title>
+<circle cx="21.799873" cy="19.9999866" r="0.7499985"/>
+<circle cx="21.799873" cy="19.9999866" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="20.2699866" font-size=".78" text-anchor="start">J2.8 PB1</text>
+</g>
+<g fill="#f6ce7a"><title>J2.9 +3V3</title>
+<circle cx="21.799873" cy="17.999990600000004" r="0.7499985"/>
+<circle cx="21.799873" cy="17.999990600000004" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="18.269990600000003" font-size=".78" text-anchor="start">J2.9 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J4.3 GND</title>
+<circle cx="22.0" cy="6.000004000000001" r="0.762"/>
+<circle cx="22.0" cy="6.000004000000001" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="6.270004" font-size=".78" text-anchor="start">J4.3 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J4.2 PA9</title>
+<circle cx="22.0" cy="8.0" r="0.762"/>
+<circle cx="22.0" cy="8.0" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="8.27" font-size=".78" text-anchor="start">J4.2 PA9</text>
+</g>
+<g fill="#f6ce7a"><title>J4.1 PA10</title>
+<rect x="21.238" y="9.237995999999999" width="1.524000000000001" height="1.524000000000001"/>
+<circle cx="22.0" cy="9.999996" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="10.269995999999999" font-size=".78" text-anchor="start">J4.1 PA10</text>
+</g>
+<g fill="#f6ce7a"><title>C1.2 GND</title>
+<rect x="15.4998978" y="25.650000900000002" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C1.1 +3V3</title>
+<rect x="14.1001038" y="25.650000900000002" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C2.2 GND</title>
+<rect x="18.150000900000002" y="16.4001038" width="0.8999981999999989" height="0.7999983999999998"/>
+</g>
+<g fill="#f6ce7a"><title>C2.1 +3V3</title>
+<rect x="18.150000900000002" y="17.7998978" width="0.8999981999999989" height="0.7999983999999998"/>
+</g>
+<g fill="#f6ce7a"><title>C3.2 +3V3</title>
+<rect x="10.1998978" y="13.450000900000001" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C3.1 GND</title>
+<rect x="8.8001038" y="13.450000900000001" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C4.2 +3V3</title>
+<rect x="12.5001038" y="27.3500009" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C4.1 GND</title>
+<rect x="13.8998978" y="27.3500009" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C5.2 +3V3</title>
+<rect x="12.5001038" y="29.0500009" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C5.1 GND</title>
+<rect x="13.8998978" y="29.0500009" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C6.2 GND</title>
+<rect x="10.6001038" y="25.650000900000002" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C6.1 NRST</title>
+<rect x="11.9998978" y="25.650000900000002" width="0.7999983999999998" height="0.8999981999999989"/>
+</g>
+<g fill="#f6ce7a"><title>C7.2 GND</title>
+<rect x="5.9500009" y="21.8001038" width="0.8999982000000006" height="0.7999983999999998"/>
+</g>
+<g fill="#f6ce7a"><title>C7.1 +3V3</title>
+<rect x="5.9500009" y="23.1998978" width="0.8999982000000006" height="0.7999983999999998"/>
+</g>
+<g fill="#f6ce7a"><title>R1.2 GND</title>
+<rect x="5.967996800000001" y="17.643525300000004" width="0.8640063999999992" height="0.8064753999999965"/>
+</g>
+<g fill="#f6ce7a"><title>R1.1 BOOT0</title>
+<rect x="5.967996800000001" y="19.1499993" width="0.8640063999999992" height="0.8064753999999965"/>
+</g>
+<g fill="#f6ce7a"><title>R2.2 GND</title>
+<rect x="18.1679968" y="21.6499993" width="0.864006400000001" height="0.8064753999999965"/>
+</g>
+<g fill="#f6ce7a"><title>R2.1 PB2</title>
+<rect x="18.1679968" y="20.143525300000004" width="0.864006400000001" height="0.8064753999999965"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="13.249999916" cy="22.749999966" r="0.300000035"/>
+<circle cx="13.249999916" cy="22.749999966" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="10.049999966" cy="26.100000124" r="0.300000035"/>
+<circle cx="10.049999966" cy="26.100000124" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="15.899999949999998" cy="27.099999901999997" r="0.300000035"/>
+<circle cx="15.899999949999998" cy="27.099999901999997" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="8.600000071999998" cy="28.199999988" r="0.300000035"/>
+<circle cx="8.600000071999998" cy="28.199999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="18.599999884" cy="23.54999989" r="0.300000035"/>
+<circle cx="18.599999884" cy="23.54999989" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="15.20000008" cy="18.299999976" r="0.300000035"/>
+<circle cx="15.20000008" cy="18.299999976" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="18.599999884" cy="15.799999896" r="0.300000035"/>
+<circle cx="18.599999884" cy="15.799999896" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="10.650000036" cy="17.350000098" r="0.300000035"/>
+<circle cx="10.650000036" cy="17.350000098" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="8.20000011" cy="13.899999886" r="0.300000035"/>
+<circle cx="8.20000011" cy="13.899999886" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA0</title>
+<circle cx="13.99999994" cy="21.849999988" r="0.300000035"/>
+<circle cx="13.99999994" cy="21.849999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA1</title>
+<circle cx="14.600000009999999" cy="21.099999964" r="0.300000035"/>
+<circle cx="14.600000009999999" cy="21.099999964" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA2</title>
+<circle cx="15.450000088000001" cy="22.700000065999998" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="22.700000065999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> NRST</title>
+<circle cx="11.900000076" cy="22.350000003999998" r="0.300000035"/>
+<circle cx="11.900000076" cy="22.350000003999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA10</title>
+<circle cx="12.249999884" cy="13.249999916" r="0.300000035"/>
+<circle cx="12.249999884" cy="13.249999916" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB1</title>
+<circle cx="15.050000125999999" cy="19.349999907999997" r="0.300000035"/>
+<circle cx="15.050000125999999" cy="19.349999907999997" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB0</title>
+<circle cx="15.350000033999999" cy="20.199999985999998" r="0.300000035"/>
+<circle cx="15.350000033999999" cy="20.199999985999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA6</title>
+<circle cx="15.450000088000001" cy="20.99999991" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="20.99999991" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA5</title>
+<circle cx="15.450000088000001" cy="21.849999988" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="21.849999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB6</title>
+<circle cx="9.50000005" cy="19.500000116" r="0.300000035"/>
+<circle cx="9.50000005" cy="19.500000116" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB7</title>
+<circle cx="9.50000005" cy="20.499999894" r="0.300000035"/>
+<circle cx="9.50000005" cy="20.499999894" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> BOOT0</title>
+<circle cx="5.249999914" cy="19.550000016" r="0.300000035"/>
+<circle cx="5.249999914" cy="19.550000016" r="0.149999954" fill="#0c1522"/>
+</g>
+</g>
+<g transform="translate(52 7)">
+<text x="12.5" y="-3.6" font-size="1.6" fill="#36bddf">BOTTOM / L2</text>
+<text x="12.5" y="-1.5" font-size=".85">DF-PILL   /   25 × 40 mm</text>
+<rect width="25" height="40" fill="#172638" stroke="#94a9bc" stroke-width=".12"/>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.600000071999998" y1="28.199999988" x2="8.600000071999998" y2="27.550000018000002" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.600000071999998" y1="27.550000018000002" x2="10.049999966" y2="26.100000124" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="3.000000096" y1="5.999999938" x2="8.20000011" y2="5.999999938" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.20000011" y1="5.999999938" x2="21.999999942" y2="5.999999938" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.20000011" y1="5.999999938" x2="8.20000011" y2="13.899999886" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.20000011" y1="13.899999886" x2="8.20000011" y2="14.899999917999997" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.20000011" y1="14.899999917999997" x2="10.650000036" y2="17.350000098" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="10.650000036" y1="17.350000098" x2="13.249999916" y2="17.350000098" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="13.249999916" y1="17.350000098" x2="14.249999948000001" y2="17.350000098" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="14.249999948000001" y1="17.350000098" x2="15.20000008" y2="18.299999976" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="15.20000008" y1="18.299999976" x2="16.100000058" y2="18.299999976" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="16.100000058" y1="18.299999976" x2="18.599999884" y2="15.799999896" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="3.000000096" y1="19.999999878" x2="4.300000035999999" y2="18.699999937999998" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="4.300000035999999" y1="18.699999937999998" x2="5.70000003" y2="18.699999937999998" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="5.70000003" y1="18.699999937999998" x2="8.399999964" y2="21.400000126" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="8.399999964" y1="21.400000126" x2="13.249999916" y2="21.400000126" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="13.249999916" y1="17.350000098" x2="13.249999916" y2="21.400000126" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="13.249999916" y1="21.400000126" x2="13.249999916" y2="22.749999966" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="18.599999884" y1="23.54999989" x2="18.599999884" y2="24.399999968" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="18.599999884" y1="24.399999968" x2="15.899999949999998" y2="27.099999901999997" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="15.899999949999998" y1="27.099999901999997" x2="15.899999949999998" y2="28.099999933999996" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="15.899999949999998" y1="28.099999933999996" x2="21.800000088" y2="34.000000072" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="13.249999916" y1="22.749999966" x2="13.099999961999998" y2="22.749999966" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="13.099999961999998" y1="22.749999966" x2="10.049999966" y2="25.799999961999998" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="10.049999966" y1="25.799999961999998" x2="10.049999966" y2="26.100000124" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="21.800000088" y1="34.000000072" x2="23.649999943999997" y2="32.149999961999995" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="23.649999943999997" y1="32.149999961999995" x2="23.649999943999997" y2="7.64999994" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> GND</title>
+<line x1="23.649999943999997" y1="7.64999994" x2="21.999999942" y2="5.999999938" stroke="#36bddf" stroke-width="0.45000011599999995" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA0</title>
+<line x1="13.99999994" y1="21.849999988" x2="13.99999994" y2="24.500000022" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA0</title>
+<line x1="13.99999994" y1="24.500000022" x2="8.500000018" y2="29.999999944000002" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA0</title>
+<line x1="8.500000018" y1="29.999999944000002" x2="3.000000096" y2="29.999999944000002" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA1</title>
+<line x1="14.600000009999999" y1="21.099999964" x2="14.64999991" y2="21.150000118" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA1</title>
+<line x1="14.64999991" y1="21.150000118" x2="14.64999991" y2="25.000000038" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA1</title>
+<line x1="14.64999991" y1="25.000000038" x2="7.64999994" y2="32.000000007999994" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA1</title>
+<line x1="7.64999994" y1="32.000000007999994" x2="3.000000096" y2="32.000000007999994" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA2</title>
+<line x1="15.450000088000001" y1="22.700000065999998" x2="15.450000088000001" y2="25.000000038" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA2</title>
+<line x1="15.450000088000001" y1="25.000000038" x2="6.450000053999999" y2="34.000000072" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA2</title>
+<line x1="6.450000053999999" y1="34.000000072" x2="3.000000096" y2="34.000000072" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA10</title>
+<line x1="12.249999884" y1="13.249999916" x2="15.499999987999999" y2="10.000000065999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA10</title>
+<line x1="15.499999987999999" y1="10.000000065999998" x2="21.999999942" y2="10.000000065999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB1</title>
+<line x1="15.050000125999999" y1="19.349999907999997" x2="21.150000118" y2="19.349999907999997" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB1</title>
+<line x1="21.150000118" y1="19.349999907999997" x2="21.800000088" y2="19.999999878" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB0</title>
+<line x1="15.350000033999999" y1="20.199999985999998" x2="19.999999878" y2="20.199999985999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB0</title>
+<line x1="19.999999878" y1="20.199999985999998" x2="21.800000088" y2="21.999999942" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA6</title>
+<line x1="15.450000088000001" y1="20.99999991" x2="17.949999914" y2="20.99999991" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA6</title>
+<line x1="17.949999914" y1="20.99999991" x2="20.449999994" y2="23.49999999" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA6</title>
+<line x1="20.449999994" y1="23.49999999" x2="20.449999994" y2="24.649999976" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA6</title>
+<line x1="20.449999994" y1="24.649999976" x2="21.800000088" y2="26.00000007" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA5</title>
+<line x1="15.450000088000001" y1="21.849999988" x2="17.949999914" y2="21.849999988" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA5</title>
+<line x1="17.949999914" y1="21.849999988" x2="19.750000124" y2="23.649999943999997" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA5</title>
+<line x1="19.750000124" y1="23.649999943999997" x2="19.750000124" y2="25.949999916" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PA5</title>
+<line x1="19.750000124" y1="25.949999916" x2="21.800000088" y2="27.99999988" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB6</title>
+<line x1="3.000000096" y1="13.99999994" x2="3.999999874" y2="13.99999994" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB6</title>
+<line x1="3.999999874" y1="13.99999994" x2="9.50000005" y2="19.500000116" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="3.000000096" y1="11.999999876" x2="4.800000052" y2="11.999999876" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="4.800000052" y1="11.999999876" x2="6.8999999160000005" y2="14.099999994" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="6.8999999160000005" y1="14.099999994" x2="6.8999999160000005" y2="15.100000026" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="6.8999999160000005" y1="15.100000026" x2="10.400000028" y2="18.599999884" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="10.400000028" y1="18.599999884" x2="10.400000028" y2="19.599999915999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> PB7</title>
+<line x1="10.400000028" y1="19.599999915999998" x2="9.50000005" y2="20.499999894" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="5.249999914" y1="19.550000016" x2="4.44999999" y2="20.34999994" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="4.44999999" y1="20.34999994" x2="4.44999999" y2="22.450000057999997" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="4.44999999" y1="22.450000057999997" x2="3.650000066" y2="23.249999982" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="3.650000066" y1="23.249999982" x2="2.350000126" y2="23.249999982" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="2.350000126" y1="23.249999982" x2="1.549999948" y2="22.450000057999997" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="1.549999948" y1="22.450000057999997" x2="1.549999948" y2="11.44999996" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> BOOT0</title>
+<line x1="1.549999948" y1="11.44999996" x2="3.000000096" y2="10.000000065999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="11.900000076" y1="22.350000003999998" x2="6.3999999" y2="22.350000003999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="6.3999999" y1="22.350000003999998" x2="4.999999906" y2="23.749999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="4.999999906" y1="23.749999998" x2="2.000000064" y2="23.749999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="2.000000064" y1="23.749999998" x2="1.000000032" y2="22.749999966" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="1.000000032" y1="22.749999966" x2="1.000000032" y2="10.000000065999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#36bddf"><title> NRST</title>
+<line x1="1.000000032" y1="10.000000065999998" x2="3.000000096" y2="8.000000001999998" stroke="#36bddf" stroke-width="0.220000068" stroke-linecap="round"/>
+</g>
+<g fill="#f6ce7a"><title>J1.1 +3V3</title>
+<rect x="2.2000016000000002" y="3.200019600000001" width="1.5999967999999996" height="1.5999967999999996"/>
+<circle cx="3.0" cy="4.000018000000001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="4.270018" font-size=".78" text-anchor="end">J1.1 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J1.2 GND</title>
+<circle cx="3.0" cy="6.000014000000001" r="0.7999983999999999"/>
+<circle cx="3.0" cy="6.000014000000001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="6.2700140000000015" font-size=".78" text-anchor="end">J1.2 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J1.3 NRST</title>
+<circle cx="3.0" cy="8.00001" r="0.7999983999999999"/>
+<circle cx="3.0" cy="8.00001" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="8.27001" font-size=".78" text-anchor="end">J1.3 NRST</text>
+</g>
+<g fill="#f6ce7a"><title>J1.4 BOOT0</title>
+<circle cx="3.0" cy="10.000005999999999" r="0.7999983999999999"/>
+<circle cx="3.0" cy="10.000005999999999" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="10.270005999999999" font-size=".78" text-anchor="end">J1.4 BOOT0</text>
+</g>
+<g fill="#f6ce7a"><title>J1.5 PB7</title>
+<circle cx="3.0" cy="12.0000274" r="0.7999983999999999"/>
+<circle cx="3.0" cy="12.0000274" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="12.2700274" font-size=".78" text-anchor="end">J1.5 PB7</text>
+</g>
+<g fill="#f6ce7a"><title>J1.6 PB6</title>
+<circle cx="3.0" cy="14.0000234" r="0.7999983999999999"/>
+<circle cx="3.0" cy="14.0000234" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="14.2700234" font-size=".78" text-anchor="end">J1.6 PB6</text>
+</g>
+<g fill="#f6ce7a"><title>J1.7 PA14</title>
+<circle cx="3.0" cy="16.0000194" r="0.7999983999999999"/>
+<circle cx="3.0" cy="16.0000194" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="16.2700194" font-size=".78" text-anchor="end">J1.7 PA14</text>
+</g>
+<g fill="#f6ce7a"><title>J1.8 PA13</title>
+<circle cx="3.0" cy="18.0000154" r="0.7999983999999999"/>
+<circle cx="3.0" cy="18.0000154" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="18.2700154" font-size=".78" text-anchor="end">J1.8 PA13</text>
+</g>
+<g fill="#f6ce7a"><title>J1.9 GND</title>
+<circle cx="3.0" cy="20.000011399999998" r="0.7999983999999999"/>
+<circle cx="3.0" cy="20.000011399999998" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="20.270011399999998" font-size=".78" text-anchor="end">J1.9 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J1.10 +3V3</title>
+<circle cx="3.0" cy="22.0000074" r="0.7999983999999999"/>
+<circle cx="3.0" cy="22.0000074" r="0.49999899999999997" fill="#0c1522"/>
+<text x="-0.5" y="22.2700074" font-size=".78" text-anchor="end">J1.10 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J3.3 PA2</title>
+<circle cx="3.0" cy="33.999996" r="0.762"/>
+<circle cx="3.0" cy="33.999996" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="34.269996000000006" font-size=".78" text-anchor="end">J3.3 PA2</text>
+</g>
+<g fill="#f6ce7a"><title>J3.2 PA1</title>
+<circle cx="3.0" cy="32.0" r="0.762"/>
+<circle cx="3.0" cy="32.0" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="32.27" font-size=".78" text-anchor="end">J3.2 PA1</text>
+</g>
+<g fill="#f6ce7a"><title>J3.1 PA0</title>
+<rect x="2.238" y="29.238004" width="1.524" height="1.524000000000001"/>
+<circle cx="3.0" cy="30.000004" r="0.4572" fill="#0c1522"/>
+<text x="-0.5" y="30.270004" font-size=".78" text-anchor="end">J3.1 PA0</text>
+</g>
+<g fill="#f6ce7a"><title>J2.1 GND</title>
+<rect x="21.0498745" y="33.2499855" width="1.4999970000000005" height="1.4999969999999934"/>
+<circle cx="21.799873" cy="33.999984" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="34.269984" font-size=".78" text-anchor="start">J2.1 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J2.2 PA3</title>
+<circle cx="21.799873" cy="31.999988000000002" r="0.7499985"/>
+<circle cx="21.799873" cy="31.999988000000002" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="32.269988000000005" font-size=".78" text-anchor="start">J2.2 PA3</text>
+</g>
+<g fill="#f6ce7a"><title>J2.3 PA4</title>
+<circle cx="21.799873" cy="29.999992" r="0.7499985"/>
+<circle cx="21.799873" cy="29.999992" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="30.269992" font-size=".78" text-anchor="start">J2.3 PA4</text>
+</g>
+<g fill="#f6ce7a"><title>J2.4 PA5</title>
+<circle cx="21.799873" cy="27.999996" r="0.7499985"/>
+<circle cx="21.799873" cy="27.999996" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="28.269996" font-size=".78" text-anchor="start">J2.4 PA5</text>
+</g>
+<g fill="#f6ce7a"><title>J2.5 PA6</title>
+<circle cx="21.799873" cy="25.9999746" r="0.7499985"/>
+<circle cx="21.799873" cy="25.9999746" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="26.2699746" font-size=".78" text-anchor="start">J2.5 PA6</text>
+</g>
+<g fill="#f6ce7a"><title>J2.6 PA7</title>
+<circle cx="21.799873" cy="23.9999786" r="0.7499985"/>
+<circle cx="21.799873" cy="23.9999786" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="24.269978599999998" font-size=".78" text-anchor="start">J2.6 PA7</text>
+</g>
+<g fill="#f6ce7a"><title>J2.7 PB0</title>
+<circle cx="21.799873" cy="21.9999826" r="0.7499985"/>
+<circle cx="21.799873" cy="21.9999826" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="22.2699826" font-size=".78" text-anchor="start">J2.7 PB0</text>
+</g>
+<g fill="#f6ce7a"><title>J2.8 PB1</title>
+<circle cx="21.799873" cy="19.9999866" r="0.7499985"/>
+<circle cx="21.799873" cy="19.9999866" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="20.2699866" font-size=".78" text-anchor="start">J2.8 PB1</text>
+</g>
+<g fill="#f6ce7a"><title>J2.9 +3V3</title>
+<circle cx="21.799873" cy="17.999990600000004" r="0.7499985"/>
+<circle cx="21.799873" cy="17.999990600000004" r="0.39999919999999994" fill="#0c1522"/>
+<text x="25.5" y="18.269990600000003" font-size=".78" text-anchor="start">J2.9 +3V3</text>
+</g>
+<g fill="#f6ce7a"><title>J4.3 GND</title>
+<circle cx="22.0" cy="6.000004000000001" r="0.762"/>
+<circle cx="22.0" cy="6.000004000000001" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="6.270004" font-size=".78" text-anchor="start">J4.3 GND</text>
+</g>
+<g fill="#f6ce7a"><title>J4.2 PA9</title>
+<circle cx="22.0" cy="8.0" r="0.762"/>
+<circle cx="22.0" cy="8.0" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="8.27" font-size=".78" text-anchor="start">J4.2 PA9</text>
+</g>
+<g fill="#f6ce7a"><title>J4.1 PA10</title>
+<rect x="21.238" y="9.237995999999999" width="1.524000000000001" height="1.524000000000001"/>
+<circle cx="22.0" cy="9.999996" r="0.4572" fill="#0c1522"/>
+<text x="25.5" y="10.269995999999999" font-size=".78" text-anchor="start">J4.1 PA10</text>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="13.249999916" cy="22.749999966" r="0.300000035"/>
+<circle cx="13.249999916" cy="22.749999966" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="10.049999966" cy="26.100000124" r="0.300000035"/>
+<circle cx="10.049999966" cy="26.100000124" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="15.899999949999998" cy="27.099999901999997" r="0.300000035"/>
+<circle cx="15.899999949999998" cy="27.099999901999997" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="8.600000071999998" cy="28.199999988" r="0.300000035"/>
+<circle cx="8.600000071999998" cy="28.199999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="18.599999884" cy="23.54999989" r="0.300000035"/>
+<circle cx="18.599999884" cy="23.54999989" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="15.20000008" cy="18.299999976" r="0.300000035"/>
+<circle cx="15.20000008" cy="18.299999976" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="18.599999884" cy="15.799999896" r="0.300000035"/>
+<circle cx="18.599999884" cy="15.799999896" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="10.650000036" cy="17.350000098" r="0.300000035"/>
+<circle cx="10.650000036" cy="17.350000098" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> GND</title>
+<circle cx="8.20000011" cy="13.899999886" r="0.300000035"/>
+<circle cx="8.20000011" cy="13.899999886" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA0</title>
+<circle cx="13.99999994" cy="21.849999988" r="0.300000035"/>
+<circle cx="13.99999994" cy="21.849999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA1</title>
+<circle cx="14.600000009999999" cy="21.099999964" r="0.300000035"/>
+<circle cx="14.600000009999999" cy="21.099999964" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA2</title>
+<circle cx="15.450000088000001" cy="22.700000065999998" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="22.700000065999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> NRST</title>
+<circle cx="11.900000076" cy="22.350000003999998" r="0.300000035"/>
+<circle cx="11.900000076" cy="22.350000003999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA10</title>
+<circle cx="12.249999884" cy="13.249999916" r="0.300000035"/>
+<circle cx="12.249999884" cy="13.249999916" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB1</title>
+<circle cx="15.050000125999999" cy="19.349999907999997" r="0.300000035"/>
+<circle cx="15.050000125999999" cy="19.349999907999997" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB0</title>
+<circle cx="15.350000033999999" cy="20.199999985999998" r="0.300000035"/>
+<circle cx="15.350000033999999" cy="20.199999985999998" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA6</title>
+<circle cx="15.450000088000001" cy="20.99999991" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="20.99999991" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PA5</title>
+<circle cx="15.450000088000001" cy="21.849999988" r="0.300000035"/>
+<circle cx="15.450000088000001" cy="21.849999988" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB6</title>
+<circle cx="9.50000005" cy="19.500000116" r="0.300000035"/>
+<circle cx="9.50000005" cy="19.500000116" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> PB7</title>
+<circle cx="9.50000005" cy="20.499999894" r="0.300000035"/>
+<circle cx="9.50000005" cy="20.499999894" r="0.149999954" fill="#0c1522"/>
+</g>
+<g fill="#ecf4fa"><title> BOOT0</title>
+<circle cx="5.249999914" cy="19.550000016" r="0.300000035"/>
+<circle cx="5.249999914" cy="19.550000016" r="0.149999954" fill="#0c1522"/>
+</g>
+</g>
+<text x="43" y="50" font-size="1">TOP VIEW · BOTH LAYERS   /   GOLD  PAD    GREY  NC    WHITE  VIA</text></g></svg>

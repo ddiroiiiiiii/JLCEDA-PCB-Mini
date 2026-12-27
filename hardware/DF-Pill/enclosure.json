@@ -1,0 +1,65 @@
+{
+  "name": "DF-Pill-Header-SlimShell-v1",
+  "description": "面向 25x40 mm 双长边弯插排针小板的超薄双侧开窗外壳目标规格（焊后剪脚工艺）",
+  "units": "mm",
+  "pcb": {
+    "width": 25.0,
+    "length": 40.0,
+    "thicknessNominal": 1.0,
+    "thicknessTolerancePct": 10.0,
+    "originOffsetX": 1.0,
+    "originOffsetY": 1.0
+  },
+  "cavity": {
+    "width": 27.0,
+    "length": 42.0,
+    "height": 5.0
+  },
+  "wallThickness": 1.5,
+  "standoffBottom": 0.7,
+  "trimTailMax": 0.5,
+  "minPlasticWallClearance": 0.3,
+  "minTopClearance": 0.5,
+  "minBottomTailClearance": 0.15,
+  "minWindowMarginY": 0.8,
+  "matingPlug": {
+    "housingThickness": 2.2,
+    "plugDepth": 6.0,
+    "wireBendAllowance": 4.0
+  },
+  "windowsCoordinate": "cavity",
+  "windows": [
+    {
+      "ref": "J1",
+      "side": "left",
+      "yMin": 3.0,
+      "yMax": 25.0,
+      "zMinFromPcbTop": -0.2,
+      "zMaxFromPcbTop": 2.3
+    },
+    {
+      "ref": "J3",
+      "side": "left",
+      "yMin": 29.0,
+      "yMax": 37.0,
+      "zMinFromPcbTop": -0.2,
+      "zMaxFromPcbTop": 2.3
+    },
+    {
+      "ref": "J4",
+      "side": "right",
+      "yMin": 5.0,
+      "yMax": 13.0,
+      "zMinFromPcbTop": -0.2,
+      "zMaxFromPcbTop": 2.3
+    },
+    {
+      "ref": "J2",
+      "side": "right",
+      "yMin": 17.0,
+      "yMax": 37.0,
+      "zMinFromPcbTop": -0.2,
+      "zMaxFromPcbTop": 2.3
+    }
+  ]
+}

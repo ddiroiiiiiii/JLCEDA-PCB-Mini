@@ -46,7 +46,52 @@ python pcb_mini.py route --source private/STM32-Layout --out private/STM32-Route
 
 仅适用上一步的固定布局。输出目录必须尚不存在。默认离线写入走线与通孔，不覆铜。程序回读检查 21 网、71 个连接脚、20 个悬空脚和铜间距。SVG 两层均按顶视方向绘制。
 
-追加 `--eda "客户端完整路径/lceda-pro.exe"` 可在副本中保存、重开并检查严格板级 DRC。成功需同时返回 `drc: true` 和 `findings: []`。离线结果中的 `null` 表示未执行客户端检查。
+追加 `--eda lceda-pro`（或客户端完整路径）可在副本中保存、重开并检查严格板级 DRC。成功需同时返回 `drc: true` 和 `findings: []`。离线结果中的 `null` 表示未执行客户端检查。Windows `4.1.128` 与 Ubuntu `4.1.140` 均已实测通过。
+
+![排针版双层布线顶/底视图](hardware/DF-Pill/routed-headers.svg)
+
+## 3D 实体核查、外壳 STL 生成与空间验收（`check3d`）
+
+按目标超薄双侧开窗外壳 [enclosure.json](hardware/DF-Pill/enclosure.json)（内腔 `27 × 42 × 5 mm`，外尺寸 `30 × 45 × 8 mm`，左右共 4 组排针避让窗，底支撑柱 `0.70 mm`，焊后剪脚 ≤ `0.50 mm`）核对 3D 实体包络、塑体距内壁净空、开窗对齐、外壳实体零干涉与垂向高度，并可直接生成可打印/CAD 装配的外壳 STL：
+
+```sh
+# 在线导出 3D OBJ（禁用占位方块）、核对外壳干涉并生成闭壳 STL
+python pcb_mini.py check3d --source private/STM32-Routed --out private/STM32-Routed-3D --eda lceda-pro --preview private/STM32-Routed-3D/enclosure_fit.svg --shell-stl private/STM32-Routed-3D/shell_full.stl
+
+# 已有 OBJ / OBJ ZIP 时可纯离线复核（追加 --open-top 生成开顶底壳 STL；追加 --untrimmed 复现未剪脚底部干涉）
+python pcb_mini.py check3d --obj private/STM32-Routed-3D/STM32-Routed-obj.zip --preview private/enclosure_fit.svg --shell-stl private/shell_tray.stl --open-top
+```
+
+实测 14/14 实体模型完整、含针尖宽 `33.90 mm`、`J1/J3/J4` 塑体距内壁 ≥ `0.55 mm`、4 组开窗两端余量 ≥ `0.99 mm`、外壳三维实体零干涉（`shellSolidClearance: true`）、剪脚后裸板总高 `3.60 mm`（顶部净空 `1.20 mm`，底脚距内底净空 `0.20 mm`）；若不剪脚则底部干涉 `-1.00 mm`。
+
+![排针版装入 30×45×8 mm 四窗超薄外壳 3D 装配图](hardware/DF-Pill/preview-3d-assembled.png)
+![排针版 3D 轴测实体图](hardware/DF-Pill/preview-3d-iso.png)
+![排针版 3D 端面高度剖面](hardware/DF-Pill/preview-3d-side.png)
+![目标外壳 27×42×5 mm 装配与剪脚剖面核查](hardware/DF-Pill/enclosure-fit.svg)
+
+## 生产资料导出与投板前审计（`export`）
+
+```sh
+# 一键从已布线工程只读导出 Gerber+钻孔、BOM、CPL、iBOM、PCB 信息表与 STEP，并自动审计
+python pcb_mini.py export --source private/STM32-Routed --out private/STM32-Routed-Mfg --eda lceda-pro
+
+# 已有生产包目录时纯离线审计
+python pcb_mini.py export --audit private/STM32-Routed-Mfg
+```
+
+自动校验 Gerber 必备 9 层、`.GKO` 精确 `25.00 × 40.00 mm`、主钻孔 46 孔 4 档孔径（`0.30 / 0.80 / 0.914 / 1.00 mm`）、BOM/CPL 与 [bom-headers.csv](hardware/DF-Pill/bom-headers.csv) 逐项一致（10 颗顶面 SMD + 4 组 THT 排针）以及 STEP 装配体包含全部 14 颗器件。
+
+## 一键离线工程验收报告（`report`）
+
+```sh
+# 纯公开仓库离线生成单文件 HTML 总报告（无需 private/ 目录）
+python pcb_mini.py report --out private/DF-Pill-Report.html
+
+# 挂载真实 3D OBJ 与生产资料包目录，自动嵌入实时核查表与审计结果
+python pcb_mini.py report --out private/DF-Pill-Signoff.html --obj private/STM32-Routed-3D/STM32-Routed.obj --mfg private/STM32-Routed-Mfg
+```
+
+生成零外链、支持直接打印 PDF 的单文件中文工程验收看板，汇总缩板指标、91 脚原理图网表、双层布线与 3D/外壳图、9 料号 BOM（含 `C7` 3.3 V 直流偏压实测）、7 项外壳干涉核查、生产包审计与投板工艺清单。
 
 ## 离线核对旧版焊线 PCB
 
@@ -62,13 +107,13 @@ python -m src.space.assembly
 
 ## 改小了多少
 
-原板 **30 × 68.5 mm**，草案 **25 × 40 mm**，面积减少 **51.3%**。采用外供 3.3 V 和焊线焊盘，取消 USB、板载稳压和高排针。仅焊线版的平出线装配预算 **4.30 mm**，含板厚，待实测。
+原板 **30 × 68.5 mm**，新板 **25 × 40 mm**，PCB 面积减少 **51.3%**（取消 USB、板载稳压，改外供 3.3 V）。当前**排针版**实测含针尖宽 `33.90 mm`、焊后剪脚总高 `3.60 mm`，已配对超薄双侧开窗外壳 `30 × 45 × 8 mm`（内腔 `27 × 42 × 5 mm`）通过数字干涉核验；旧**焊线版**平出线装配预算 `4.30 mm` 仍保留对照。
 
 ![原板轮廓和双层板等比例对照](hardware/DF-Pill/compare.svg)
 
-[原理图](hardware/DF-Pill/mini.kicad_sch) · [PCB](hardware/DF-Pill/mini.kicad_pcb) · [物料表](hardware/DF-Pill/bom.csv) · [接口表与验收进度](docs/acceptance.md)
+[原理图](hardware/DF-Pill/mini.kicad_sch) · [旧版 PCB](hardware/DF-Pill/mini.kicad_pcb) · [排针物料表](hardware/DF-Pill/bom-headers.csv) · [目标外壳规格](hardware/DF-Pill/enclosure.json) · [接口表与验收进度](docs/acceptance.md)
 
-首版开发中。命令用于核对固定案例，改参数不会自动重画板。原理图与 PCB 的 91 个引脚已逐一核对，PCB 严格 DRC 通过。原理图仍有属性警告，3D 装配和实测待完成。
+当前已完成 **选料 → 原理图 → PCB 布局 → 双层布线 → 3D 实体与外壳干涉核查/STL 生成 → 生产资料包审计 → 离线 HTML 验收总报告** 全流程数字验证（Windows `4.1.128` 与 Ubuntu `4.1.140` 严格原理图/板级 DRC 均为 `true / []`，`C7` 3.3 V 直流偏压实测已核对，自动化回归测试 126 项通过）。命令面向固定案例，改参数不会自动重画板；实物打样与上电实测暂未实施。
 
 ## 致谢
 
