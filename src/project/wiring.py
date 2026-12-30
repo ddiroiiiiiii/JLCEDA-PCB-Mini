@@ -67,7 +67,7 @@ def resolve(rows,nets,typical,policy):
     pairs = list(pairs)
     used = set()
     for p in pairs:
-        if not isinstance(p,dict) or p.keys()-{'positive','negative','gapMil','maxSkewMil','toleranceMil','reason'}:
+        if not isinstance(p,dict) or p.keys()-{'positive','negative','gapMil','maxSkewMil','toleranceMil','minParallelRatio','reason'}:
             raise ValueError('差分规则字段无效')
         for key in ('positive','negative'):
             n = p.get(key)
@@ -106,6 +106,10 @@ def resolve(rows,nets,typical,policy):
                 raise ValueError('差分间距和容差不能为负')
         if entry['gapMil'] is not None and entry['gapMil']<=entry['toleranceMil']:
             raise ValueError('差分间距必须大于允许误差')
+        if 'minParallelRatio' in entry and entry['minParallelRatio'] is not None:
+            ratio = finite(entry['minParallelRatio'],'minParallelRatio')
+            if not 0 < ratio <= 1:
+                raise ValueError('minParallelRatio 必须在 (0, 1] 范围内')
         resolved.append(entry)
     return evidence,resolved,rules
 
@@ -180,7 +184,7 @@ def audit(lines,profile,routing_rules=None):
         if (minimum is not None and rule['gapMil'] is not None
                 and rule['gapMil']+rule['toleranceMil']<minimum-1e-9):
             issue.append('差分目标间距加容差仍低于布线净距下限')
-        if minimum is not None and gaps and min(gaps)<minimum-1e-6:
+        if minimum is not None and gaps and min(gaps)<minimum-1e-4:
             issue.append('差分实际边间距低于布线净距下限')
         if not left or not right:
             issue.append('缺少差分走线')
@@ -194,19 +198,31 @@ def audit(lines,profile,routing_rules=None):
             if min(gaps)<rule['gapMil']-rule['toleranceMil']-.001:
                 issue.append('最小边间距不足')
         unmatched = []
+        parallel_ratio = {}
         if rule['gapMil'] is not None:
             for net,first,second in ((a,left,right),(b,right,left)):
+                net_total = 0.0
+                net_uncovered = 0.0
                 for index,(z,line,w) in enumerate(first):
+                    net_total += line.length
                     for start,end in parallel_gaps(z,line,w,second,rule):
+                        net_uncovered += max(0.0,end-start)
                         unmatched.append(dict(net=net,layerId=z,segment=index,
                                               startMil=round(start,5),endMil=round(end,5)))
-            if unmatched:
+                parallel_ratio[net] = round(max(0.0,net_total-net_uncovered)/net_total,5) if net_total else 0.0
+            min_ratio = rule.get('minParallelRatio')
+            if min_ratio is not None:
+                if any(r < min_ratio - 1e-6 for r in parallel_ratio.values()):
+                    issue.append('差分等距平行占比不足')
+            elif unmatched:
                 issue.append('存在未确认等距平行的线段')
         diagnostic = {}
         if minimum is not None:
             diagnostic = {a:parallel_lengths(left,right,minimum),
                           b:parallel_lengths(right,left,minimum)}
-        pairs.append(dict(nets=[a,b],parallelAtClearance=diagnostic,skewMil=round(skew,5),minGapMil=round(min(gaps),5) if gaps else None,
+        pairs.append(dict(nets=[a,b],parallelAtClearance=diagnostic,parallelRatio=parallel_ratio,
+                          minParallelRatio=rule.get('minParallelRatio'),skewMil=round(skew,5),
+                          minGapMil=round(min(gaps),5) if gaps else None,
                           routingClearanceMil=None if minimum is None else round(minimum,6),
                           targetGapMil=rule['gapMil'],toleranceMil=rule['toleranceMil'],
                           unmatchedSpans=unmatched,issues=sorted(set(issue))))

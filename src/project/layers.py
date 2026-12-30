@@ -3,6 +3,7 @@ from array import array
 from heapq import heappop, heappush
 from math import ceil, floor
 
+from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL
 from src.project.outline import blocked_cells
 
 EPS = 1e-7
@@ -150,6 +151,14 @@ def dual_route(c,pads,r,order,simplify,retained=()):
             no_via.block(rect,gap+via+extra-EPS,step)
         for p in pads:
             block(p['rect'],(0,1) if p.get('both') else (0,),0,p['net']!=net)
+        # Conservative grid envelopes, exact continuous shapes in verify().
+        for shape,margin in c.get('slots',()):
+            rect = shape.bounds
+            clearance = margin+radius+SLOT_TRACK
+            for layer in (0,1):
+                planes[layer].block(rect,clearance+step/2-EPS,step)
+                obstacles[layer].append((rect,clearance))
+            no_via.block(rect,margin+max(via+SLOT_RING,r['viaDrill']/2+SLOT_DRILL)-EPS,step)
         for rect in c['keepouts']:
             block(rect,(0,1),0,True)
         for path in paths:

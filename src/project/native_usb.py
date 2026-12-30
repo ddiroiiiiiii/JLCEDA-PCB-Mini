@@ -72,28 +72,73 @@ def prepare(source,spec,path):
              ('Symbol','Footprint','3D Model','3D Model Title','3D Model Transform','Supplier Footprint',
               'Designator','Add into BOM','Convert to PCB','Name','Supplier')}
     attrs.update({'Manufacturer Part':'0603WAF220JT5E','Value':'22Ω','Supplier Part':'C23345',
-                  'Manufacturer':'UNI-ROYAL','Tolerance':'±1%','Power(Watts)':'100mW',
-                  'Description':'22Ω ±1% 0603','LCSC Part Name':'22Ω ±1% 0603','Type':'厚膜电阻'})
+                  'Manufacturer':'UNI-ROYAL(厚声)','Tolerance':'±1%','Power(Watts)':'100mW',
+                  'Description':'22Ω ±1% 0603','LCSC Part Name':'22Ω ±1% 100mW 厚膜电阻',
+                  'Supplier Footprint':'0603','JLCPCB Part Class':'Basic Part','Name':'={Value}',
+                  'Datasheet':'https://atta.szlcsc.com/upload/public/pdf/source/20200306/C422600_1E6D84923E4A46A82E41ADD87F860B5C.pdf',
+                  'Overload Voltage (Max)':'75V','Temperature Coefficient':'±100ppm/℃',
+                  'Operating Temperature Range':'-55℃~+155℃','Type':'厚膜电阻'})
     metadata = meta(clone)
     metadata.clear()
-    metadata.update(title=attrs['Manufacturer Part'],attributes=attrs)
+    metadata.update(title=attrs['Manufacturer Part'],attributes=attrs,
+                    source='dc350a4449fc446cb76492694e54aa4c|0819f05c4eef4c71ace90d822a990e87')
     docs['DEVICE',device] = clone
     keys = {f['Unique ID'] for f in ids.values() if f.get('Designator') in resistors}
+    u1_official = {
+        'Utilized IC / Part':'ESP32-C5',
+        'Wireless Standard':'IEEE802.11b/g/n/ax；IEEE802.15.4；Bluetooth5.0',
+        'Interface Type':'UART；SPI；I2C',
+        'Value':'2.4GHz；5GHz',
+        'Antenna Type':'板载PCB天线',
+        'Output Power':'18.5dBm；18dBm',
+        'Voltage - Supply':'3V~3.6V',
+        'Receive  Current':'95mA',
+        'Send  Current':'338mA；273mA；273mA',
+        'Sensitivity':'-99dBm',
+        'Operating Temperature':'-40℃~+125℃',
+        'Name':'={Value}',
+        'Description':'核心芯片:ESP32-C5;频率:2.4GHz；5GHz;天线形式:板载PCB天线;发射功率:18.5dBm；18dBm;接收灵敏度:-99dBm;',
+    }
+    stale = {k for k in part['attributes'] if k not in attrs and k not in ('Designator','Name')}
     for (kind,_),rows in docs.items():
         if kind not in ('PCB','SCH_PAGE'):
             continue
-        for _,body,children,fields in instances(rows):
+        drop = set()
+        additions = []
+        for head,body,children,fields in instances(rows):
+            library = meta(docs.get(('DEVICE',fields.get('Device')),[])).get('attributes') or {}
+            if library.get('Supplier Part')=='C52139914':
+                library.update(u1_official)
+                body.setdefault('attrs',{})['Value'] = library['Value']
+                present = {field['key'] for _,field in children}
+                for _,field in children:
+                    if field['key']=='Footprint' and not field.get('value'):
+                        field['value'] = library['Footprint']
+                if kind=='SCH_PAGE':
+                    for key in ('Add into BOM','Convert to PCB'):
+                        if key not in present:
+                            additions.append((dict(type='ATTR',id=uuid5(NAMESPACE_URL,f"{head['id']}/{key}").hex[:16]),
+                                              dict(parentId=head['id'],key=key,value='yes',keyVisible=False,
+                                                   valueVisible=False,x=None,y=None,rotation=0,yAxisDirection='up')))
             if fields.get('Unique ID') not in keys or fields.get('Device')!=original:
                 continue
-            updates = {k:attrs.get(k,'') for k in part['attributes'] if k not in ('Designator','Name')}
+            updates = {k:attrs[k] for k in attrs if k not in ('Designator','Name')}
             updates['Device'] = device
             if body.get('deviceUuid')==original:
                 body['deviceUuid'] = device
-            for _,field in children:
-                if field['key'] in updates:
+            for attr_head,field in children:
+                if field['key'] in stale:
+                    drop.add(id(attr_head))
+                elif field['key'] in updates:
                     field['value'] = updates[field['key']]
             inline = body.get('attrs') or {}
+            for k in stale:
+                inline.pop(k,None)
             inline.update({k:updates[k] for k in inline.keys() & updates.keys()})
+        if drop:
+            rows[:] = [(h,v) for h,v in rows if id(h) not in drop]
+        if additions:
+            rows.extend(additions)
     write_docs(path,docs.values())
     return changes
 

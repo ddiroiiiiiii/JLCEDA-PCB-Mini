@@ -462,7 +462,7 @@ def checks(client,pad_boxes=(),profile=None):
     lines = client.run("""
 return (await eda.pcb_PrimitiveLine.getAll()).map(l => ({
   layerId:l.getState_Layer?.() ?? l.layerId ?? l.layer,
-  width:l.getState_Width?.() ?? l.width,
+  width:l.getState_Width?.() ?? l.width ?? l.lineWidth,
   net:l.getState_Net?.() ?? l.net ?? l.netName,
   startX:l.getState_StartX?.() ?? l.startX, startY:l.getState_StartY?.() ?? l.startY,
   endX:l.getState_EndX?.() ?? l.endX, endY:l.getState_EndY?.() ?? l.endY

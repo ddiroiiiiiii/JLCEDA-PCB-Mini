@@ -1,18 +1,29 @@
 import base64
 import csv
+import json
+import shutil
+import uuid
 from unittest.mock import patch
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
-from src.pcb.manufacture import CHUNK, audit, export_package
+from src.pcb.manufacture import CHUNK, MODEL_LAYERS, audit, export_package
+
+
+def _test_root(case):
+    # Inherit the parent ACL on Windows. Python 3.13's mode 0700 can
+    # exclude the restricted process token from its own temporary folder.
+    root = Path(tempfile.gettempdir()) / ("mfg-" + uuid.uuid4().hex)
+    root.mkdir()
+    case.addCleanup(shutil.rmtree, root)
+    return root
 
 
 class ManufactureTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.root = Path(self.tmp.name)
+        self.root = _test_root(self)
         bom = Path(__file__).resolve().parents[1] / "hardware/DF-Pill/bom-headers.csv"
         with bom.open(encoding="utf-8-sig") as stream:
             self.refs = list(csv.DictReader(stream))
@@ -40,9 +51,6 @@ class ManufactureTest(unittest.TestCase):
                 writer.writerow([row["Ref"], "T", "Yes" if row["Ref"] not in {"J1", "J2", "J3", "J4"} else "No"])
         products = "\n".join("PRODUCT('" + r["Ref"] + "~part', '', '')" for r in self.refs)
         (self.root / "STM32-Routed.step").write_text("ISO-10303-21;\n" + products + "\nEND-ISO-10303-21;\n")
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def test_audit(self):
         result = audit(self.root)
@@ -178,6 +186,146 @@ class ManufactureTest(unittest.TestCase):
             export_package(source, self.root / "failed", "eda")
         self.assertIn("delete globalThis.__mfg_stash", client.run.call_args.args[0])
         self.assertEqual(client.close.call_count, 2)
+
+
+class ProjectManufactureTest(unittest.TestCase):
+    def setUp(self):
+        self.root = _test_root(self)
+        self.source = self.root / "source"
+        (self.source / "pcb").mkdir(parents=True)
+        self.project = self.source / "demo.eprj3"
+        self.project.write_text('{"profile":{"pcbs":{"abc":{}}}}')
+        self.pcb = self.source / "pcb/abc.epcb2"
+        records = [
+            ("DOCHEAD", {"docType": "PCB", "uuid": "abc"}),
+            ("META", {"title": "Demo"}),
+            ("POLY", {"layerId": 11, "path": ["R", 0, 0, 1000, 500]}),
+            ("COMPONENT", {"layerId": 1, "attrs": {"Designator": "R1", "Supplier Part": "C1"}}),
+            ("COMPONENT", {"layerId": 2, "attrs": {"Designator": "J1"}}),
+            ("LAYER", {"layerId": 15, "layerType": "SIGNAL"}),
+            ("LAYER", {"layerId": 16, "layerType": "SIGNAL"}),
+        ]
+        self.pcb.write_text("".join(json.dumps(dict(type=k, id=str(i))) + "||" +
+                                     json.dumps(v) + "|\n" for i, (k, v) in enumerate(records)))
+        self.files = {"board."+ext: "G04 layer*" for ext in
+                      "GTL GBL GTS GBS GTO GBO GTP GBP G1 G2".split()}
+        self.files.update({
+            "board.GKO": "%FSLAX45Y45*%X0Y0D02*X2540000Y1270000D01*",
+            "Drill_PTH_Through.DRL": "T1C0.3\nT1\nX1Y1\nX2Y2\n",
+            "Drill_PTH_Through_Via.DRL": "T1C0.3\nT1\nX1Y1\n",
+            "Drill_NPTH_Through.DRL": "T2C1.0\nT2\nX3Y3G85X4Y4\n",
+        })
+        self.write_layers()
+        self.bom = self.root / "Demo_BOM.csv"
+        self.bom.write_text("Designator,MPN,LCSC,Quantity\nR1,res,C1,1\nJ1,,,1\n")
+        self.cpl = self.root / "Demo_CPL.csv"
+        self.cpl.write_text("Designator,Layer,SMD,Mid X,Mid Y\nR1,Top,Yes,1mm,2mm\nJ1,Bottom,Yes,26,3\n")
+        self.step = self.root / "Demo.step"
+        self.step.write_text("ISO-10303-21;\nPRODUCT('R1~res')\nPRODUCT('J1~usb')\nEND-ISO-10303-21;")
+
+    def write_layers(self):
+        with zipfile.ZipFile(self.root / "Demo_Gerber.zip", "w") as z:
+            for name, data in self.files.items():
+                z.writestr(name, data)
+
+    def test_project(self):
+        result = audit(self.root, project=self.source, board="Demo")
+        g = result["gerber"]
+        self.assertEqual((g["copperLayers"], g["holes"], g["pth"], g["npth"]), (4, 3, 2, 1))
+        self.assertTrue(g["hasSlots"])
+        self.assertEqual(g["diametersMm"]["pth"], {"0.3": 2})
+        self.assertEqual(result["bom"]["missingLcsc"], ["J1"])
+        self.assertEqual(result["bom"]["missingMpn"], ["J1"])
+        self.assertEqual(result["cpl"]["outOfBounds"], ["J1"])
+        self.assertEqual(result["step"]["present"], ["J1", "R1"])
+        self.assertEqual(result["step"]["missing"], [])
+
+    def test_layers(self):
+        del self.files["board.G2"]
+        self.write_layers()
+        with self.assertRaisesRegex(ValueError, "缺少层.*G2"):
+            audit(self.root, project=self.project)
+        self.files["board.GL2"] = self.files.pop("board.G1")
+        self.files["board.GL3"] = "layer"
+        self.write_layers()
+        self.assertTrue(audit(self.root, project=self.project)["pass"])
+        self.files["board.GKO"] = "X0Y0*X25Y12.7*"
+        self.write_layers()
+        with self.assertRaisesRegex(ValueError, "板框尺寸"):
+            audit(self.root, project=self.project)
+
+    def test_two_layers(self):
+        self.pcb.write_text("\n".join(self.pcb.read_text().splitlines()[:-2]))
+        for ext in ("G1", "G2"):
+            del self.files["board."+ext]
+        self.write_layers()
+        self.assertEqual(audit(self.root, project=self.project)["gerber"]["copperLayers"], 2)
+
+    def test_reference_and_optional_files(self):
+        reference = self.root / "reference.csv"
+        reference.write_bytes(self.bom.read_bytes())
+        self.assertTrue(audit(self.root, reference, project=self.project)["pass"])
+        reference.write_text(self.bom.read_text().replace("res,", "other,"))
+        with self.assertRaisesRegex(ValueError, "型号"):
+            audit(self.root, reference, project=self.project)
+        for name in ("PcbInfo.txt", "Demo_OBJ.zip"):
+            path = self.root / name
+            path.touch()
+            with self.assertRaisesRegex(ValueError, "文件为空"):
+                audit(self.root, project=self.project)
+            path.write_bytes(b"file")
+
+    def test_bottom_paste_and_tolerance(self):
+        self.files["board.GKO"] = "X0Y0*X25.45Y12.65*"
+        self.write_layers()
+        self.assertTrue(audit(self.root, project=self.project)["pass"])
+        del self.files["board.GBP"]
+        self.write_layers()
+        with self.assertRaisesRegex(ValueError, "GBP"):
+            audit(self.root, project=self.project)
+
+    def test_errors(self):
+        for path, before, after, error in [
+            (self.bom, "J1,,,1", "", "BOM"),
+            (self.bom, "C1", "C2", "立创编号"),
+            (self.cpl, "J1,Bottom,Yes,26,3", "", "CPL"),
+            (self.cpl, "Bottom", "Top", "Layer"),
+            (self.step, "J1~", "J10~", "STEP 缺少器件 J1"),
+        ]:
+            with self.subTest(error=error):
+                original = path.read_text()
+                path.write_text(original.replace(before, after))
+                with self.assertRaisesRegex(ValueError, error):
+                    audit(self.root, project=self.project)
+                path.write_text(original)
+
+    @patch("src.pcb.manufacture.download")
+    @patch("src.parts.lcsc.Editor")
+    def test_custom_export(self, editor, download):
+        def save(client, path, method, *args):
+            source = self.root / path.name.replace("Custom", "Demo")
+            path.write_bytes(source.read_bytes() if source.exists() else b"file")
+
+        download.side_effect = save
+        out = self.root / "out"
+        result = export_package(self.source, out, "mock", project=self.project, board="abc",
+                                prefix="Custom", include_obj=True)
+        self.assertEqual(result["obj"]["file"], "Custom_OBJ.zip")
+        self.assertEqual(result["pcbInfo"]["bytes"], 4)
+        self.assertEqual(download.call_args.args[2:], ("get3DFile", "Custom", "obj", MODEL_LAYERS, "Parts", False))
+        coverage = json.loads((out / "model3d-coverage.json").read_text())
+        self.assertEqual(coverage["step"]["present"], ["J1", "R1"])
+
+    def test_negative_y_cpl_and_allow_missing_step(self):
+        self.cpl.write_text("Designator,Layer,SMD,Mid X,Mid Y\nR1,Top,Yes,1mm,-2mm\nJ1,Bottom,Yes,26,-3\n")
+        self.step.write_text("ISO-10303-21;\nPRODUCT('R1~res')\nEND-ISO-10303-21;")
+        result = audit(self.root, project=self.project, allow_missing_step=True)
+        self.assertTrue(result["pass"])
+        self.assertEqual(result["cpl"]["outOfBounds"], ["J1"])
+        self.assertEqual(result["step"]["present"], ["R1"])
+        self.assertEqual(result["step"]["missing"], ["J1"])
+        self.assertFalse(result["step"]["complete"])
+        self.assertTrue(any("J1" in w for w in result["warnings"]))
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ from src.project.layers import dual_route, runs
 from src.project.outline import region, blocked_cells
 
 from src.project.fit import constraints, validate, vector
-from src.project.geometry import finite, project_geometry, rotate, transform
+from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL, placed_slots, finite, project_geometry, rotate, transform
 from src.project.inspect import board_source, fingerprint, power
 
 EPS = 1e-7
@@ -56,7 +56,9 @@ def inputs(path, layout, index, geometry=None):
                              drill=pad['drill'],both=pad['layer']==12 or pad['drill']>0,
                              through=pad['layer']==12 and pad['plated'] and pad['drill']>0,
                              xy=xy,rect=transform(pad['box'],*pose)))
-    return c,pads,fingerprint([source,c,poses])
+    identity = fingerprint([source,c,poses])
+    c['slots'] = [slot for ref,p in parts.items() for slot in placed_slots(p['geometry'],poses[ref])]
+    return c,pads,identity
 
 
 def net_priority_tier(net):
@@ -184,6 +186,8 @@ def obstacles(c,pads,prior,net,r):
     for pad in pads:
         if pad['net']!=net:
             yield pad['rect'],r['clearance']+radius
+    for shape,margin in c.get('slots',()):
+        yield shape.bounds,margin+SLOT_TRACK+radius
     for rect in c['keepouts']:
         yield rect,r['clearance']+radius
     for trace in prior:
@@ -293,6 +297,7 @@ def miter_traces(c,pads,r,paths,locked=(),straighten=False,returns=()):
     w,h = c['size']
     fixed = [(p['net'],box(*p['rect']),p.get('both',False),gap) for p in pads]
     fixed.extend((None,box(*q),True,gap) for q in c['keepouts'])
+    fixed.extend((None,g,True,m+SLOT_TRACK) for g,m in c.get('slots',()))
     fixed.extend((None,Point(v['xy']),True,gap+r['viaDiameter']/2) for v in returns)
     legs = [(path['net'],leg) for path in paths for leg in runs(path)]
     lines = [LineString(leg['points']) for _,leg in legs]
@@ -492,6 +497,8 @@ def verify(c,pads,r,paths,order,return_vias=()):
             if near:
                 affected.update(near)
                 issues.append([i,net,'焊盘净距不足'])
+            if any(line.distance(g)<m+SLOT_TRACK+radius-EPS for g,m in c.get('slots',())):
+                issues.append([i,net,'走线与机械槽孔净距不足'])
             if any(line.distance(g)<gap+radius-EPS for g in keepouts):
                 issues.append([i,net,'进入禁布区'])
             near = {n for n,z,g in tracks if n!=net and z==layer and line.distance(g)<gap+radius+trace_width(r,n)/2-EPS}
@@ -517,6 +524,12 @@ def verify(c,pads,r,paths,order,return_vias=()):
         if near:
             affected.update(near)
             issues.append([i,net,'过孔靠近焊盘'])
+        for shape,margin in c.get('slots',()):
+            distance = via.distance(shape)-margin
+            if distance < vr+SLOT_RING-EPS:
+                issues.append([i,net,'过孔铜环与机械槽孔净距不足'])
+            if distance < r['viaDrill']/2+SLOT_DRILL-EPS:
+                issues.append([i,net,'过孔钻孔与机械槽孔净距不足'])
         if any(via.distance(g)<gap+vr-EPS for g in keepouts):
             issues.append([i,net,'过孔进入禁布区'])
         near = {n for n,_,g in tracks if n!=net and via.distance(g)<gap+vr+trace_width(r,n)/2-EPS}

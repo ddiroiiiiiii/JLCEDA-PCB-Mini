@@ -42,12 +42,53 @@ def vertices(path):
     return [(x*MM,-y*MM) for x,y in zip(nums[::2],nums[1::2])]
 
 
+# Native slot clearances in mm, measured from the feature boundary.
+SLOT_TRACK = .300
+SLOT_RING = .152
+SLOT_DRILL = .176
+
+
+def mechanical_paths(kind, v):
+    from src.project.outline import parse_path, TOL
+    if kind == 'HOLE':
+        radius = v.get('radius')
+        if radius is None:
+            radius = v['diameter']/2
+        paths = [['CIRCLE', v.get('centerX', v.get('x')), v.get('centerY', v.get('y')), radius]]
+    else:
+        path = v['path']
+        paths = path if isinstance(path[0], list) else [path]
+    for path in paths:
+        if path[0] == 'CIRCLE':
+            _, x, y, radius = path
+            if finite(radius, '孔半径') <= 0:
+                raise ValueError('机械孔半径无效')
+            points, margin = [(x,y)], radius*MM
+        else:
+            points, curved = parse_path(path)
+            margin = TOL if curved else 0
+        yield ([(finite(x,'x')*MM,-finite(y,'y')*MM) for x,y in points], margin)
+
+
+def placed_slots(geometry, pose):
+    from shapely.geometry import Point, Polygon
+    for points, margin in geometry.get('slots', ()):
+        coords = [(pose[0]+dx,pose[1]+dy) for dx,dy in (rotate(p,pose[2]) for p in points)]
+        shape = Point(coords[0]) if len(coords)==1 else Polygon(coords)
+        if not shape.is_valid or shape.is_empty:
+            raise ValueError('机械槽轮廓无效')
+        yield shape, margin
+
+
 def footprint(rows):
     from src.project.outline import parse_path, TOL
     body, pads, ink = [], [], []
+    slots = []
     ink_boxes = []
     unknown = False
     for kind, _, v in rows:
+        if kind=='HOLE' or (kind=='FILL' and v.get('layerId')==12):
+            slots.extend(mechanical_paths(kind,v))
         if kind in ('POLY','FILL') and v.get('layerId')==48:
             body.extend(vertices(v.get('path')))
         if v.get('layerId')==3 and kind in ('POLY','FILL','LINE','ARC'):
@@ -90,6 +131,8 @@ def footprint(rows):
     padbox = bounds(pt for p in pads for pt in (p['box'][:2],p['box'][2:]))
     box = bounds([outline[:2],outline[2:],padbox[:2],padbox[2:]])
     result = dict(body=outline,padBox=padbox,box=box,pads=pads)
+    if slots:
+        result['slots'] = slots
     if ink:
         result['inkBoxes'] = ink_boxes
         result['assemblyBox'] = bounds([box[:2],box[2:],*ink])

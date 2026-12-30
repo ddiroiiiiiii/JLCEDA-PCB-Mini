@@ -103,15 +103,28 @@ DF-Pill 示例与兼容入口
         group.add_argument("--source", type=__import__("pathlib").Path)
         parser.add_argument("--out", type=__import__("pathlib").Path)
         parser.add_argument("--bom", type=__import__("pathlib").Path)
+        parser.add_argument("--project", type=__import__("pathlib").Path, help="通用审计的 .eprj3 文件或目录")
+        parser.add_argument("--generic", action="store_true", help="使用 --source 工程进行通用审计")
+        parser.add_argument("--board", help="PCB 名称或 UUID")
+        parser.add_argument("--prefix", help="导出文件名前缀")
+        parser.add_argument("--with-obj", action="store_true", help="额外导出 OBJ 和覆盖报告")
+        parser.add_argument("--allow-missing-step", action="store_true", help="允许缺少部分 3D STEP 器件模型并记录告警")
         parser.add_argument("--eda", default="lceda-pro")
         args = parser.parse_args(sys.argv[2:])
+        project = args.project or (args.source if args.generic else None)
+        if (args.board or args.generic) and not project:
+            parser.error("请选择 --project 或 --source 配合 --generic")
         try:
             if args.audit:
-                result = audit(args.audit, args.bom)
+                result = audit(args.audit, args.bom, project=project, board=args.board,
+                               allow_missing_step=args.allow_missing_step)
             else:
                 if not args.out:
                     parser.error("在线导出必须指定 --out")
-                result = export_package(args.source, args.out, args.eda, args.bom)
+                result = export_package(args.source, args.out, args.eda, args.bom,
+                                        project=project, board=args.board, prefix=args.prefix,
+                                        include_obj=args.with_obj,
+                                        allow_missing_step=args.allow_missing_step)
             print(json.dumps(result, ensure_ascii=False, separators=(",", ":")))
         except (OSError, KeyError, ValueError) as exc:
             parser.error(str(exc))
