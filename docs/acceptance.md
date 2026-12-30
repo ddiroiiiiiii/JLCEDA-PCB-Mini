@@ -87,9 +87,9 @@
 
 ## 上游工具
 
-[PCB 现场采集](../src/space/pcb_space.py) 通过外部进程调用 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent) 的 `easyeda health`、`easyeda pcb dump` 和 `easyeda pcb export-placement`，分别核对活动窗口、读取板图和导出贴片坐标。开发环境使用 v1.26.2。板图快照格式来自上游，DF-Pill 原板测量、尺寸预算和草案几何检查在本项目内完成。
+早期探索阶段曾参考 [easyeda-agent](https://github.com/zhoushoujianwork/easyeda-agent)（v1.26.2）的 Agent Skill 与快照思路。随着全面切换至嘉立创 EDA 专业版 4.1 原生命令行与离线 `.eprj3`/`.epro2` 流程，旧版基于外部 `easyeda-agent` 快照的分析脚本与界面已于 2026-12-27 精简移除，当前代码库完全零依赖 `easyeda-agent`。
 
-Copyright (c) 2026 zhoushoujianwork and contributors。上游主体使用 [MIT 许可证](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/LICENSE)，连接器内的板图美化模块另按 Apache-2.0 授权，见[上游 NOTICE](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/NOTICE)。本仓库不分发其技能包、可执行程序或连接器。
+特此保留致谢：Copyright (c) 2026 zhoushoujianwork and contributors（上游主体 [MIT 许可证](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/LICENSE)，连接器板图美化模块 Apache-2.0，见[上游 NOTICE](https://github.com/zhoushoujianwork/easyeda-agent/blob/main/NOTICE)）。本仓库不分发其技能包、可执行程序或连接器。
 
 ## 立创商城器件调用
 
@@ -139,4 +139,4 @@ Copyright (c) 2026 zhoushoujianwork and contributors。上游主体使用 [MIT �
   - **高度预算修正**：3D 实体剖面确认 `-2.80 mm` Z 偏置是以板顶（`Z = 0`）而非板底为基准（`J3`/`J4` 商城模型额外下移 `0.20 mm`，实际塑高仍 `2.00 mm`、尾针 `2.80 mm`）。因此未剪脚总高按模型约 `4.80 mm`（计尾针 `3.00 mm` 与公差约 `5.0–5.3 mm`，仍触及 5.0 mm 红线）；维持**焊后剪脚至板底 ≤ 0.50 mm** 工艺，裸板总高 **`3.60 mm`**（`2.00 + 1.10 + 0.50 mm`），留 `1.40 mm` 余量；插接 2.0 mm 单排母头后顶高约 `+2.1 mm`（总高 `~3.7 mm`）。
 - **`C7`（`CL10A106KP8NNNC` / `C19702`）3.3 V 直流偏压核查**：查三星电机官方器件库实测曲线（`25°C, 1 kHz, 1 Vrms`），在 `3.30 Vdc` 下 `ΔC = -55.7%`（有效容值 **`4.43 µF`**；`3.34 Vdc` 实测 `-56.23%` / `4.38 µF`）；叠加 `-10%` 容差、小信号 AC 衰减与 X5R 温漂后最坏约 `2.8–3.8 µF`。已确认维持现 BOM 与布局进入首件打样，上电实测 3.3 V 轨瞬态跌落与纹波（若需更大裕量，后续可零改板直接换同 0603 封装 `22 µF / 10 V` X5R）。
 - **生产资料包核验（`private/STM32-Routed-Mfg/`）**：已从 `STM32-Routed` 只读导出 Gerber+钻孔、BOM（CSV/XLSX）、SMT 坐标 CPL（CSV/XLSX）、交互式焊接图 iBOM、PCB 信息表与完整 STEP 装配体（14.9 MB，含全部 14 颗实体模型与板体）。核验确认：板框 `25.0000 × 40.0000 mm`、双层 2 铜层、共 `46` 个金属化孔（`0.30 mm` 过孔 × 21、`1.00 mm` J1 × 10、`0.80 mm` J2 × 9、`0.914 mm` J3/J4 × 6，0 个非金属化孔）、9 料号 14 位号 BOM/CPL 与 `bom-headers.csv` 完全一致。下单注意：板厚选 **`1.0 mm`**、推荐**沉金**（0.5 mm 间距 LQFP48）、SMT 仅贴顶面 10 颗表贴件（`J1–J4` 手工焊并剪脚），上传贴片时复核 `U2` 1 脚朝向。
-- **目标外壳数字干涉验收、STL 生成与全链路验收报告（`check3d` / `export` / `report`）**：已定型超薄双侧开窗目标外壳 [enclosure.json](../hardware/DF-Pill/enclosure.json)（外尺寸 `30.0 × 45.0 × 8.0 mm`，内腔 `27.0 × 42.0 × 5.0 mm`，底支撑柱 `0.70 mm`，4 组侧壁避让窗），正式接入 `pcb_mini.py check3d`（含参数化闭壳/开顶 STL 生成与三维实体零干涉校验 `shellSolidClearance`）、`pcb_mini.py export`（实机 `lceda-pro 4.1.140` 导出 8 项生产资料与自动审计）及 `pcb_mini.py report`（单文件离线 HTML 工程验收总报告）。实测 14/14 模型绑定、塑体距内壁最小 `0.55 mm`（≥ 0.30）、4 窗余量 ≥ `0.99 mm`（≥ 0.80）、剪脚后 `topMax = 2.00 mm` / `裸板总高 = 3.60 mm` / `顶部净空 = 1.20 mm` / `底净空 = 0.20 mm`（未剪脚干涉 `-1.00 mm`）、外壳实体与板/排针零干涉、双侧插线参考总宽 `45.90 mm`；全量回归测试增至 **126 项全部通过**。
+- **目标外壳数字干涉验收、STL 生成与全链路验收报告（`check3d` / `export` / `report`）**：已定型超薄双侧开窗目标外壳 [enclosure.json](../hardware/DF-Pill/enclosure.json)（外尺寸 `30.0 × 45.0 × 8.0 mm`，内腔 `27.0 × 42.0 × 5.0 mm`，底支撑柱 `0.70 mm`，4 组侧壁避让窗），正式接入 `pcb_mini.py check3d`（含参数化闭壳/开顶 STL 生成与三维实体零干涉校验 `shellSolidClearance`）、`pcb_mini.py export`（实机 `lceda-pro 4.1.140` 导出 8 项生产资料与自动审计）及 `pcb_mini.py report`（单文件离线 HTML 工程验收总报告）。实测 14/14 模型绑定、塑体距内壁最小 `0.55 mm`（≥ 0.30）、4 窗余量 ≥ `0.99 mm`（≥ 0.80）、剪脚后 `topMax = 2.00 mm` / `裸板总高 = 3.60 mm` / `顶部净空 = 1.20 mm` / `底净空 = 0.20 mm`（未剪脚干涉 `-1.00 mm`）、外壳实体与板/排针零干涉、双侧插线参考总宽 `45.90 mm`；全量回归测试（精简移除旧 `easyeda-agent` 快照工具链后）共 **62 项核心测试全部通过**。

@@ -1,0 +1,365 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from test_build import row
+from test_project_fit import synthetic
+from src.pcb.place import mil
+from src.project.build import build_project, documents, extract_routing_profile, silk
+from src.project.fit import fit_project
+from src.project.inspect import inspect_project
+from src.project.sch_emit import instances, READ_NETS
+
+
+class UnifiedTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.src = self.root/'board.epru'
+        self.out = self.root/'out'
+        synthetic(self.src)
+        self.fixed = {f'R{i}':[x,y,0] for i,(x,y) in enumerate(((3,2),(9,2),(3,8),(9,8)),1)}
+
+    def append(self,*records):
+        with self.src.open('a') as f:
+            f.writelines(records)
+
+    def sheets(self):
+        self.append(row('META','META',board='b'))
+        for r in self.fixed:
+            self.append(row('ATTR',r+'id',parentId=r,key='Unique ID',value='id'+r))
+            self.append(row('ATTR',r+'ch',parentId=r,key='Channel ID',value='$4I'+r[1:]))
+        self.append(row('DOCHEAD','s',docType='SYMBOL',uuid='sym'),
+                    row('PART','part',BBOX=[-30,-130,30,130]))
+        for title in ('Old','Main'):
+            self.append(row('DOCHEAD',title,docType='SCH',uuid=title),
+                        row('META','META',title=title,board='b' if title=='Main' else ''),
+                        row('DOCHEAD',title+'p',docType='SCH_PAGE',uuid=title+'p'),
+                        row('META','META',title='Parts',schematic=title),
+                        row('WIRE','wire',net='A'))
+            for r in self.fixed:
+                ident = title+r
+                self.append(row('COMPONENT',ident,partId='part',x=0,y=0,rotation=90,isMirror=True),
+                            row('ATTR',ident+'ref',parentId=ident,key='Designator',value=r,x=0,y=0),
+                            row('ATTR',ident+'sym',parentId=ident,key='Symbol',value='sym',x=None,y=None),
+                            row('ATTR',ident+'id',parentId=ident,key='Unique ID',
+                                value=('id' if title=='Main' else 'old')+r))
+
+    def layout(self,cut=False):
+        info = inspect_project(self.src)
+        if not cut:
+            return fit_project(self.src,dict(fixed=self.fixed))
+        plan = dict(keptRefs=['R1'],sourceId=info['sourceId'],originalBoardMm=info['boardMm'])
+        return fit_project(self.src,dict(fixed={'R1':self.fixed['R1']}),plan)
+
+    def test_copy_and_skip(self):
+        self.sheets()
+        layout = self.layout()
+        result = build_project(self.src,layout,self.out)
+        self.assertEqual(result['schematicMode'],'copied')
+        profile = json.loads(Path(result['project']).read_text())['profile']
+        self.assertEqual({v['board'] for k in ('schematics','sheets','pcbs') for v in profile[k].values()},
+                         set(profile['boards']))
+        docs = documents(self.out)
+        for _,_,_,fields in instances(docs['PCB',result['boardUuid']]):
+            self.assertEqual(fields['Channel ID'],'$4I'+fields['Designator'][1:])
+        self.assertNotIn(('SCH','Old'),docs)
+        page = docs['SCH_PAGE','Mainp']
+        self.assertTrue(any(h['type']=='WIRE' and v['net']=='A' for h,v in page))
+        self.assertEqual({a['Unique ID'] for _,_,_,a in instances(page)},{'id'+r for r in self.fixed})
+        dest = self.root/'only'
+        self.assertFalse(build_project(self.src,layout,dest,no_schematic=True)['hasSchematic'])
+        self.assertFalse((dest/'sch').exists())
+
+    def test_pruned(self):
+        self.sheets()
+        layout = self.layout(True)
+        result = build_project(self.src,layout,self.out)
+        self.assertEqual(result['schematicMode'],'pruned')
+        self.assertFalse(result['schematicWired'])
+        self.assertEqual(result['schematicPaper'],'A4')
+        self.assertFalse(result['nativeFrame'])
+        page, = [v for (k,u),v in documents(self.out).items() if k=='SCH_PAGE']
+        self.assertFalse(any(h['type']=='WIRE' for h,v in page))
+        (head,item,attrs,data), = instances(page)
+        self.assertEqual((head['id'],item['rotation'],item['isMirror'],data['Unique ID']),('MainR1',0,False,'idR1'))
+        x,y,w,h = result['schematicModules'][0]['box']
+        self.assertTrue(y+130<=-item['y']<=y+h-130 and x+30<=item['x']<=x+w-30)
+        self.assertIsNone(next(v['x'] for _,v in attrs if v['key']=='Symbol'))
+        with self.assertRaises(ValueError):
+            build_project(self.src,layout,self.out)
+
+    def test_pruned_channels(self):
+        self.sheets()
+        for start in (1,2):
+            if start==2:
+                self.append(row('COMPONENT','frame',attrs={'Page Size':'A4','Width':'1170'}))
+            out = self.root/str(start)
+            result = build_project(self.src,self.layout(True),out)
+            docs = documents(out)
+            page, = [v for (k,u),v in docs.items() if k=='SCH_PAGE']
+            self.assertEqual(len(list(instances(page))),start)
+            self.assertTrue(all('Channel ID' not in fields for _,_,_,fields in instances(page)))
+            (_,body,attrs,_), = instances(docs['PCB',result['boardUuid']])
+            self.assertEqual(body['attrs']['Channel ID'],f'$1I{start}')
+            self.assertEqual([a['value'] for _,a in attrs if a['key']=='Channel ID'],[f'$1I{start}'])
+
+    def test_reading_order_and_centered_attributes(self):
+        from src.project.sch_emit import prune
+        refs = list(self.fixed)
+        items = []
+        for ref in refs:
+            attrs = [({},dict(key=k,x=0,y=0,parentId=ref,value=ref)) for k in ('Designator','Value','Name')]
+            items.append((dict(type='COMPONENT',id=ref),dict(yAxisDirection='up',partId='p'),
+                          attrs,dict(Designator=ref,Symbol='s')))
+        docs = {('SYMBOL','s'):[(dict(type='PART',id='p'),dict(BBOX=[-10,-8,20,8]))]}
+        boxes = [[400,50,300,200],[30,50,250,280],[400,350,200,100],[30,350,160,210]]
+        modules = [dict(box=box,name=r,parts={r:[]}) for r,box in zip(refs,boxes)]
+        plan = dict(dimensions=[1170,825],spec=dict(modules=modules),positions={r:(100,100) for r in refs})
+        with patch('src.project.sch_emit.arrange',return_value=plan):
+            _,page,_ = prune(docs,[],dict(zip(refs,items)),[(None,items)])
+        self.assertEqual([v['value'] for h,v in page if h.get('type')=='TEXT'],
+                         ['1  R4','2  R3','3  R2','4  R1'])
+        for _,v in page:
+            if v.get('key') in ('Designator','Value','Name'):
+                self.assertEqual(v['x'],105)
+                self.assertEqual(v['rotation'],0)
+                self.assertEqual(v['y'],dict(Designator=111,Value=89,Name=79)[v['key']])
+                self.assertEqual(v['align'],'CENTER_BOTTOM' if v['key']=='Designator' else 'CENTER_TOP')
+
+    def test_compact_redraw(self):
+        self.sheets()
+        data = self.src.read_text()
+        start = data.index(row('DOCHEAD','Old',docType='SCH',uuid='Old'))
+        extra = ''.join(row('PIN','p'+i,x=x,y=0,rotation=a,partId='part',yAxisDirection='up')
+                        +row('ATTR','num'+i,parentId='p'+i,key='Pin Number',value=i)
+                        for i,x,a in [('1',-40,0),('2',40,180)])
+        self.src.write_text(data[:start]+extra+data[start:])
+        result = build_project(self.src,self.layout(),self.out,redraw=True)
+        self.assertEqual(result['schematicMode'],'redrawn')
+        self.assertEqual(result['offlineNetLabels'],8)
+        docs = documents(self.out)
+        channels = {f['Designator']:f['Channel ID'] for _,_,_,f in instances(docs['PCB',result['boardUuid']])}
+        sheet, = [v for (k,u),v in docs.items() if k=='SCH_PAGE']
+        self.assertEqual([channels[f['Designator']] for _,_,_,f in instances(sheet)],
+                         ['$1I1','$1I2','$1I3','$1I4'])
+        page, = [v for (k,u),v in documents(self.out).items() if k=='SCH_PAGE']
+        modules = result['schematicModules']
+        self.assertEqual({h['id'] for h,v in page if h['type']=='WIRE'},
+                         {v['lineGroup'] for h,v in page if h['type']=='LINE'})
+        self.assertEqual([v['value'] for h,v in page if h['type']=='TEXT'],[m['title'] for m in modules])
+        self.assertEqual({r for m in modules for r in m['parts']},set(self.fixed))
+        labels = [v['value'] for h,v in page if v.get('key')=='NET']
+        self.assertEqual(sorted(labels),['A']*4+['GND']*4)
+        from shapely.geometry import LineString
+        nets = {v['parentId']:v['value'] for _,v in page if v.get('key')=='NET'}
+        lines = [(nets[v['lineGroup']],LineString([(v['startX'],v['startY']),(v['endX'],v['endY'])]))
+                 for h,v in page if h['type']=='LINE']
+        for n,line in lines:
+            self.assertFalse(any(line.intersects(other) for m,other in lines if n!=m))
+            self.assertTrue(any(x<=line.bounds[0] and line.bounds[2]<=x+w and y<=line.bounds[1]
+                                and line.bounds[3]<=y+h-30 for x,y,w,h in (m['box'] for m in modules)))
+
+    def test_missing_symbol_pins(self):
+        self.sheets()
+        with self.assertRaisesRegex(ValueError,'引脚不完整'):
+            build_project(self.src,self.layout(),self.out,redraw=True)
+        self.assertFalse(self.out.exists())
+
+    def test_external(self):
+        self.sheets()
+        layout = self.layout(True)
+        build_project(self.src,layout,self.out)
+        page = self.out/'sch/Main/Parts.esch2'
+        page.write_text(page.read_text().replace('"R1"','"X1"').replace('idR1','new-id'))
+        dest = self.root/'external'
+        result = build_project(self.src,layout,dest,schematic=self.out,plan={'refMapping':{'R1':'X1'}})
+        self.assertEqual(result['schematicMode'],'external')
+        pcb = documents(dest)['PCB',result['boardUuid']]
+        self.assertEqual([(a['Designator'],a['Unique ID']) for _,_,_,a in instances(pcb)],[('X1','new-id')])
+        self.assertEqual(page.read_bytes(),(dest/'sch/Main/Parts.esch2').read_bytes())
+
+    def test_silk(self):
+        for angle in (180,270):
+            attr = dict(x=110,y=-80,fontSize=32,strokeWidth=5,angle=90)
+            silk(attr,dict(x=100,y=-100,angle=90),(5,5,angle),(-1,-1,1,1),(10,10))
+            dx,dy = (-20,10) if angle==180 else (-10,-20)
+            self.assertEqual((attr['x'],attr['y'],attr['angle']),(mil(5)+dx,-mil(5)+dy,angle-180))
+            self.assertEqual((attr['fontSize'],attr['strokeWidth']),(32,5))
+        attr = dict(x=0,y=0)
+        silk(attr,dict(x=0,y=0),(2,4,0),(-1,-1,1,1),(10,10))
+        self.assertEqual((attr['x'],attr['fontSize'],attr['strokeWidth']),(mil(3.6),40,6))
+
+    def test_inherit_local_pours(self):
+        selector = json.dumps(['RULE_SELECTOR',['NET','GND']])
+        self.append(row('RULE_SELECTOR',selector,ruleKeyValue={'COPPER':'local'}),
+                    row('POURED','stale',netName='GND'))
+        for i,n in enumerate(['GND','GND','A','removed']):
+            self.append(row('POUR',str(i),netName=n,name='zone'+str(i),layerId=1,
+                            width=.2,order=i,keepIsland=bool(i),path=[['R',20+i*110,-80,90,60,0,0]],
+                            pourType=dict(pourType='GRID45',fineness=6)))
+        layout = self.layout()
+        result = build_project(self.src,layout,self.out)
+        self.assertEqual(result['pourSource'],'inherited')
+        rows = documents(self.out)['PCB',result['boardUuid']]
+        self.assertFalse(any(h['type']=='POURED' for h,v in rows))
+        self.assertEqual([h['id'] for h,v in rows if h['type']=='RULE_SELECTOR'],[selector])
+        pours = [v for h,v in rows if h['type']=='POUR']
+        self.assertEqual([v['name'] for v in pours],['zone0','zone1','zone2'])
+        for i,v in enumerate(pours):
+            self.assertEqual((v['order'],v['width'],v['keepIsland']),(i,.2,bool(i)))
+            self.assertEqual(v['pourType'],dict(pourType='GRID45',fineness=6))
+            self.assertAlmostEqual(v['path'][0][3],90*layout['sizeMm'][0]/12.7,places=4)
+        self.assertEqual(build_project(self.src,layout,self.root/'skip',pour='none')['pourPlan'],[])
+
+    def test_pour_origin_and_clipping(self):
+        from src.project.inherit_pour import inherit
+        board = dict(minX=25.4,maxY=-25.4,width=25.4,height=25.4)
+        c = dict(size=(12.7,12.7),keepouts=[])
+        rows = [(dict(type='POUR'),dict(layerId=1,netName='GND',path=[['R',900,-1100,500,200]]))]
+        plan = inherit(rows,{'GND'},{1},board,c,.254)
+        self.assertEqual(plan[0]['rect'],['R',10,-50,190,100,0,0])
+        rows[0][1]['path'] *= 2
+        with self.assertRaisesRegex(ValueError,'复合'):
+            inherit(rows,{'GND'},{1},board,c,.254)
+
+    def test_pours_and_width(self):
+        layout = self.layout()
+        result = build_project(self.src,layout,self.out,pour='auto')
+        self.assertEqual(result['pourSource'],'guideline')
+        self.assertEqual([p['layerId'] for p in result['pourPlan']],[1,2])
+        self.assertEqual([v['width'] for v in result['routingProfile']['classes']],[16,8])
+        for options in [dict(pour='bad'),dict(pour_inset=-1),dict(pour_inset=float('nan')),
+                        dict(pour_inset=6),dict(pour_layers='11')]:
+            with self.assertRaises(ValueError):
+                build_project(self.src,layout,self.root/'invalid',**options)
+        self.append(row('POUR','p',layerId=2,netName='GND',pourType=dict(pourType='SOLID'),keepIsland=False))
+        dest = self.root/'inherited'
+        result = build_project(self.src,self.layout(),dest,pour='auto')
+        self.assertEqual(result['pourSource'],'inherited')
+        pour, = [v for h,v in documents(dest)['PCB',result['boardUuid']] if h['type']=='POUR']
+        self.assertEqual((pour['layerId'],pour['keepIsland'],pour['path'][0][:3]),(2,False,['R',mil(.3),-mil(.3)]))
+        profile = extract_routing_profile([(dict(type='LINE'),dict(netName=n,width=w,layerId=1))
+                                           for n,w in [('A',8),('A',12),('GND',22)]],{'A','GND'})
+        self.assertEqual([c['width'] for c in profile['classes']],[22,10])
+        self.assertEqual(profile['source'],'inherited')
+
+    def test_four_layer_routing(self):
+        from src.project.build import auto_route, checks
+        from unittest.mock import Mock
+        rows = [(dict(type='LAYER'),dict(layerType='INNER',layerId=z)) for z in (16,15)]
+        nets = {'GND','USB_DP','UART_TX','PA0'}
+        profile = extract_routing_profile(rows,nets,(20,30))
+        plan = profile['layerPlan']
+        self.assertEqual([(v['id'],v['dir']) for v in plan],[(1,'H'),(15,'V'),(16,'H'),(2,'V')])
+        self.assertEqual([v['dir'] for v in extract_routing_profile(rows,nets,(30,20))['layerPlan']],list('VHVH'))
+        client = Mock()
+        client.run.side_effect = [dict(jobId='j',layerPlan=plan,classes=profile['classes']),dict(state='completed')]
+        auto_route(client,False,1,profile)
+        call = client.run.call_args_list[0]
+        self.assertIn('engineConfig: {classes, layers:layerPlan}',call.args[0])
+        classes = call.kwargs['classes']
+        self.assertEqual([(v['name'],v['priority']) for v in classes],
+                         [('CRITICAL',30),('PWR',20),('BUS',15),('SIG',10)])
+        self.assertEqual(classes[1]['layers'],[15,16,1,2])
+        self.assertTrue(all(set(v['layers'])=={1,2,15,16} for v in classes))
+        lines = [dict(layerId=z,net=n,startX=0,startY=0,endX=x,endY=y)
+                 for z,n,x,y in [(1,'A',1,0),(1,'A',0,1),(1,'B',0,1),(15,'A',0,1),
+                                 (16,'A',1,1),(2,'A',1,0),(3,'A',1,0)]]
+        client.run.side_effect = [True,[],dict(items=[],hasMore=False),lines,0]
+        result = checks(client)
+        self.assertEqual(result['tracksByLayer'],{'1':3,'15':1,'16':1,'2':1})
+        self.assertEqual(result['rightAngleCount'],1)
+        self.assertEqual(result['trackCount'],6)
+
+    def test_right_angle_junctions(self):
+        from src.project.build import checks
+        from unittest.mock import Mock
+        client = Mock()
+        for count,pads,vias,free in [(2,[],0,1),(3,[],[],0),(2,[(2,-1,5,1)],[],0),
+                                    (2,[],[[0,2]],0),(2,[],[[2,2]],1)]:
+            lines = [dict(layerId=1,net='A',startX=0,startY=0,endX=x,endY=y)
+                     for x,y in [(10,0),(0,10),(-10,0)][:count]]
+            client.run.side_effect = [True,[],dict(items=[],hasMore=False),lines,vias]
+            result = checks(client,pads)
+            self.assertEqual(result['rightAngleCount'],free)
+            self.assertEqual(result['rightAngleJunctions'],1-free)
+            self.assertEqual(result['viaCount'],int(bool(vias)))
+
+    def test_live(self):
+        self.append(row('LINE','line',netName='GND',layerId=1,width=21))
+        self.sheets()
+        calls = []
+        pins = {'R1':{'1':'','2':'GND'}}
+        def run(code,**args):
+            calls.append(code)
+            if 'sch_PrimitiveWire.create' in code:
+                self.assertEqual(args['nets'],pins)
+                return dict(saved=True,expectedNcYs={'pin':1})
+            if code==READ_NETS:
+                return pins
+            if 'startAutoRouting' in code:
+                self.assertEqual(args['classes'][0]['width'],21)
+                return dict(jobId=1)
+            if 'getAutoJobStatus' in code:
+                return dict(state='completed')
+            if 'pcb_PrimitiveComponent' in code:
+                return [dict(designator='R1',x=mil(3),y=-mil(2),rotation=0,
+                             pads=[dict(padNumber=n,net=v) for n,v in pins['R1'].items()])]
+            if 'getRatlines' in code:
+                return dict(items=[],hasMore=False)
+            if 'pcb_PrimitiveLine.getAll' in code:
+                x,y = mil(3)-40,-mil(2)
+                return [dict(layerId=1,net='A',startX=x,startY=y,endX=x+dx,endY=y+dy)
+                        for dx,dy in [(30,0),(0,30)]]
+            if 'pcb_PrimitiveVia.getAll' in code:
+                return []
+            if 'false,true)' in code:
+                return []
+            if '.length' in code:
+                return 2
+            return True
+        with patch('src.project.build.Editor') as editor,patch('src.project.sch_emit.fix_no_connect') as fix:
+            editor.return_value.run.side_effect = run
+            result = build_project(self.src,self.layout(True),self.out,eda='mock',autoroute=True)
+            fix.assert_called_once_with(self.out/'sch/Main/Parts.esch2',{'pin':1})
+        self.assertTrue(result['schematicWired'] and result['schDrcPassed'])
+        self.assertEqual((result['rightAngleCount'],result['rightAngleJunctions']),(0,1))
+        self.assertEqual(result['pouredCount'],2)
+        self.assertFalse(any(h['type']=='POUR' for h,v in documents(self.out)['PCB',result['boardUuid']]))
+        order = ['sch_PrimitiveWire.create',READ_NETS,'sch_Drc','pcb_PrimitiveComponent',
+                 'startAutoRouting','rebuildAllCopperRegions','pcb_Drc']
+        indices = [next(i for i,c in enumerate(calls) if token in c) for token in order]
+        self.assertEqual(indices,sorted(indices))
+
+    def test_copy_live_and_cleanup(self):
+        self.sheets()
+        layout = self.layout()
+        nets = {r:{'1':'A','2':'GND'} for r in self.fixed}
+        def run(code,**args):
+            self.assertNotIn('sch_PrimitiveWire.create',code)
+            if code==READ_NETS:
+                return nets
+            if 'sch_Drc.check(true,false,true)' in code:
+                return []
+            if 'pcb_Document.save' in code:
+                raise ValueError('模拟保存异常')
+            return True
+        with patch('src.project.build.Editor') as editor:
+            editor.return_value.run.side_effect = run
+            editor.return_value.close.side_effect = [None,RuntimeError('会话失效')]
+            with self.assertRaisesRegex(ValueError,'模拟保存异常'):
+                build_project(self.src,layout,self.out,eda='mock')
+            self.assertTrue(any(c.args[0]==READ_NETS for c in editor.return_value.run.call_args_list))
+
+    def test_explicit_layers(self):
+        self.append(row('LAYER','inner',layerType='SIGNAL',layerId=15,use=True),
+                    row('LAYER','off',layerType='SIGNAL',layerId=16,use=False))
+        layout = self.layout()
+        for layers,expected in [('T',[1]),('B',[2]),('all',[1,2,15]),('2,15',[2,15])]:
+            result = build_project(self.src,layout,self.root/layers,pour='A',pour_layers=layers)
+            self.assertEqual(result['pourSource'],'explicit')
+            self.assertEqual([p['layerId'] for p in result['pourPlan']],expected)

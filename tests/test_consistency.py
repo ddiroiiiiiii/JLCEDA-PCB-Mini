@@ -56,3 +56,12 @@ class AuditTests(unittest.TestCase):
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
             export(SAMPLE,self.root)
+
+    def test_export_html(self):
+        out=self.root/"audit_out"
+        msg,files=export(SAMPLE,out)
+        self.assertIn("2 个位号",msg)
+        html=files[0].read_text(encoding="utf8")
+        self.assertIn("Content-Security-Policy",html)
+        self.assertIn("器件一致性",html)
+        self.assertTrue((out/"consistency.json").is_file())

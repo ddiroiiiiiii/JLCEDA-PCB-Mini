@@ -6,7 +6,7 @@
 
 ```bash
 sudo apt update
-sudo apt install -y git python3-venv python3-tk
+sudo apt install -y git python3-venv
 git clone https://github.com/ddiroiiiiiii/JLCEDA-PCB-Mini.git
 cd JLCEDA-PCB-Mini
 python3 -m venv .venv
@@ -16,7 +16,7 @@ python -m unittest discover -s tests
 python -m src.schematic.circuit_check
 ```
 
-当前版本预期通过 108 项测试，案例原理图有 14 个位号、91 个引脚、21 个网络、20 个未接脚。测试会导入 Tk 模块，无需打开桌面窗口。以后在仓库根目录执行 `source .venv/bin/activate` 即可。请在目标机器重新安装依赖，Windows 虚拟环境无法直接复用。
+当前版本预期通过 62 项核心回归测试，案例原理图有 14 个位号、91 个引脚、21 个网络、20 个未接脚。以后在仓库根目录执行 `source .venv/bin/activate` 即可。请在目标机器重新安装依赖，Windows 虚拟环境无法直接复用。
 
 ## 2. 恢复本机工程（可选）
 

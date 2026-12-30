@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter, defaultdict
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 import json
 import re
@@ -138,10 +139,37 @@ def inspect_project(path):
              ["位号","状态","原理图型号","PCB 型号","原理图值","PCB 值","原理图库值","PCB 库值"],overview)]
 
 
+def render_html(sections):
+    chunks = []
+    for title, note, headers, rows in sections:
+        head = "".join(f"<th>{escape(str(x))}</th>" for x in headers)
+        body = "".join(
+            "<tr>" + "".join(f"<td>{escape('未知' if v is None else str(v))}</td>" for v in row) + "</tr>"
+            for row in rows
+        ) or f'<tr><td colspan="{len(headers)}">无可列出的记录</td></tr>'
+        chunks.append(
+            f"<section><h2>{escape(title)}</h2><p>{escape(note)}</p>"
+            f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></section>"
+        )
+    return (
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width,initial-scale=1">'
+        '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'
+        '<title>原理图与 PCB 一致性 · JLCEDA-PCB-Mini</title><style>'
+        "body{max-width:1180px;margin:3% auto;background:#eff3f6;color:#13354b;font:15px/1.55 sans-serif}"
+        "header,section{padding:20px 26px;border-radius:14px;margin:16px;background:white;overflow:auto}"
+        "header{background:#123750;color:#fff}h1,h2{margin:0}p{color:#536675}"
+        "table{width:100%;text-align:left;border-collapse:collapse;white-space:nowrap}"
+        "th{background:#e2f4ef}td,th{padding:9px 12px;border-bottom:1px solid #e6ecf0}"
+        "</style><header>JLCEDA-PCB-Mini / 只读分析<h1>原理图与 PCB 一致性</h1></header>"
+        + "".join(chunks)
+        + "</html>"
+    )
+
+
 def export(path,out):
-    from src.views.review import render
     result=inspect_project(path)
-    html=render(result)
+    html=render_html(result)
     out.mkdir(parents=True,exist_ok=False)
     (out/"consistency.html").write_text(html,encoding="utf8")
     (out/"consistency.json").write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding="utf8")
