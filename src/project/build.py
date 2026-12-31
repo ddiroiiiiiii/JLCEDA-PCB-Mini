@@ -12,7 +12,7 @@ import time
 from zipfile import BadZipFile, ZipFile
 
 from src.parts.lcsc import Editor
-from src.pcb.place import compact, mil, uid
+from src.project.geometry import compact, mil, uid
 from src.project.geometry import project_geometry, transform, finite
 from src.project import sch_emit, wiring
 from src.project.inspect import MM, board_source, inspect_project, power
@@ -195,7 +195,7 @@ def upgrade_stackup(rows,target_layers=None,*,add_layers=False):
     for i,z in enumerate(copper):
         name = 'TopLayer' if z==1 else 'BottomLayer' if z==2 else f'Inner{i}'
         h,v = existing.get(z,record('LAYER',{},compact(['LAYER',z])))
-        data = dict(v,layerId=z,use=True,layerStatus=1)
+        data = dict(v,layerId=z,use=True,show=True,layerStatus=1)
         if z not in (1,2) or z not in existing:
             data.update(layerType='SIGNAL',name=name,layerName=name)
         kept.append((h,data))
@@ -220,7 +220,8 @@ def signal_layers(rows):
     return layers
 
 
-def extract_routing_profile(src_rows,active_nets,size=None,policy=None,trial=None):
+def extract_routing_profile(src_rows,active_nets,size=None,policy=None,trial=None,*,
+                            adaptive_width=False,parts=None,layer_count=None):
     widths = defaultdict(list)
     for h,v in src_rows:
         net,w = v.get('netName'),v.get('width')
@@ -229,8 +230,10 @@ def extract_routing_profile(src_rows,active_nets,size=None,policy=None,trial=Non
             widths[net].append(w)
     typical = {n:median(ws) for n,ws in widths.items()}
     classes = []
-    basis,pairs,defaults = wiring.resolve(src_rows,set(active_nets),typical,{} if policy is None else policy)
-    if trial and not typical and not defaults and policy is None:
+    basis,pairs,defaults = wiring.resolve(src_rows,set(active_nets),typical,{} if policy is None else policy,
+                                          adaptive_width=adaptive_width,parts=parts,layer_count=layer_count)
+    inherited = typical or defaults.keys()-{'trackMin','spacingMin'}
+    if trial and not inherited and policy is None and not adaptive_width:
         for n in basis:
             width = trial.get('widths',{}).get(n,trial['width'])
             basis[n] = dict(widthMil=mil(width),reason='离线试布规则，源工程未给出线宽，需复核')
@@ -251,7 +254,8 @@ def extract_routing_profile(src_rows,active_nets,size=None,policy=None,trial=Non
         for i,(width,group) in enumerate(sorted(grouped.items(),reverse=True)):
             classes.append(dict(name=name if not i else f'{name}_{i+1}',priority=priority,
                                 nets=group,width=width,layers=allowed))
-    return dict(source='inherited' if typical or defaults else 'guideline',classes=classes,
+    return dict(source='inherited' if inherited else 'guideline',classes=classes,
+                adaptiveWidth=bool(adaptive_width),trackMinMil=defaults.get('trackMin'),
                 netWidths=typical,layerPlan=plan,widthBasis=basis,pairs=pairs,defaultsMil=defaults)
 
 
@@ -295,9 +299,70 @@ def pours(rows,nets,size,mode,layers,inset):
                    for i,((n,l),(m,k)) in enumerate(entries.items(),1)]
 
 
-def assemble(docs,geometry,poses,size,pcb,board_id,stamp):
+def _resolved(source):
+    from src.parts.shrink import load_replacements, library_docs, _resolve_item
+    from src.project.inspect import fingerprint
+    error = '请先运行 shrink-parts resolve 拉取真实立创器件库后再执行 build'
+    data = source if isinstance(source,dict) else json.loads(Path(source).read_text('utf-8-sig'))
+    if (not isinstance(data,dict) or data.get('resolved') is not True or not data.get('libraryProject')
+            or not Path(data['libraryProject']).is_dir()):
+        raise ValueError(error)
+    approved = load_replacements(data)
+    docs = library_docs(Path(data['libraryProject']))
+    for ref,item in approved.items():
+        if item.get('resolved') is not True:
+            raise ValueError(error)
+        # Reject stale caches or an edited footprint before using the layout.
+        checked = dict(item)
+        try:
+            _resolve_item(checked,dict(lcsc=item['resolvedLcsc'],mpn=item['resolvedMpn'],
+                                       pinMap=item['pinMap']),docs)
+        except KeyError as exc:
+            raise ValueError(error) from exc
+        if fingerprint(checked)!=fingerprint(item):
+            raise ValueError(f'{ref} 库文档与解析清单不一致，请重新 resolve')
+    return approved,docs
+
+
+def _merge_library(docs,library,changes):
+    needed = libraries(library,[dict(Device=i['resolvedDeviceUuid'],Symbol=i['resolvedSymbolUuid'],
+                                     Footprint=i['resolvedFootprintUuid']) for i in changes.values()])
+    for rows in needed:
+        head = rows[0][1]
+        key = head['docType'],head['uuid']
+        if key in docs and docs[key]!=rows:
+            raise ValueError(f'源工程与替换库 UUID 冲突 {key}')
+        docs[key] = rows
+
+
+def _replace_pcb(src,docs,changes,parts):
+    replaced,removed,pads = set(),set(),[]
+    for item in sch_emit.instances(src):
+        ref = str(item[3].get('Designator','')).strip()
+        if ref not in changes:
+            continue
+        ident = item[0]['id']
+        replaced.add(ident)
+        old = {h['id'] for h,v in item[2]}
+        sch_emit.replace_instance(item,changes[ref],docs)
+        removed.update(old-{h['id'] for h,v in item[2]})
+        # The fourth PAD_NET key is the actual PAD record ID, not its pin number.
+        for h,v in docs['FOOTPRINT',parts[ref]['footprint']]:
+            if h['type']=='PAD':
+                key = compact(['PAD_NET',ident,str(v['num']),h['id']])
+                pads.append(record('PAD_NET',dict(partitionId='',padNet='',padLen=None,
+                                                  propagationDelay=None,attrsMap={}),key))
+    src[:] = [(h,v) for h,v in src if not (
+        h['type']=='ATTR' and h['id'] in removed or
+        h['type']=='PAD_NET' and json.loads(h['id'])[1] in replaced)]
+    src.extend(pads)
+
+
+def assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes=None):
     board,parts,_,source_id = geometry
     src = docs['PCB',source_id]
+    if changes:
+        _replace_pcb(src,docs,changes,parts)
     head = dict(src[0][1])
     head.update(uuid=pcb,version=str(stamp),updateTime=stamp,editVersion=head.get('editVersion') or '4.1.140')
     meta = dict(next((v for h,v in src if h['type']=='META'),{}))
@@ -460,7 +525,13 @@ return !!tab && await editor.activateDocument(tab) && await editor.waitForDocume
     raise ValueError('重试 12 次后工程文档仍未就绪')
 
 
-def auto_route(client,keep,timeout,profile):
+def auto_route(client,keep,timeout,profile,pour_plan=None):
+    ground = {p['layerId'] for p in pour_plan or () if p.get('netName')=='GND'}
+    protected = {15,18} <= ground
+    signals,power = [1,16,17,2],[15,18,16,17,1,2]
+    classes = profile['classes']
+    if protected and [p['id'] for p in profile['layerPlan']]==[1,15,16,17,18,2]:
+        classes = [dict(c,layers=power if c['name'].startswith('PWR') else signals) for c in classes]
     job = client.run("""
 const layers = await eda.pcb_Layer.getAllLayers();
 const signalLayers = layers.filter(l => l.type === 'SIGNAL' && l.layerStatus === 1);
@@ -469,16 +540,20 @@ const mode = __CLI__.args.keep ? EPCB_AutoRoutingExistingPrimitiveMode.KEEP
                                : EPCB_AutoRoutingExistingPrimitiveMode.REMOVE;
 const ids = signalLayers.map(l => Number(l.id)).sort((a,b) => (a===2)-(b===2) || a-b);
 const dirs = __CLI__.args.first === "H" ? ["H","V"] : ["V","H"];
-const layerPlan = ids.map((id,i) => ({id,dir:dirs[i%2]}));
+const protect = __CLI__.args.protectedPlanes && ids.join(",")==="1,15,16,17,18,2";
+const signals = protect ? __CLI__.args.signalOrder : ids;
+const power = protect ? __CLI__.args.powerOrder : [...ids.filter(z=>z>2),...ids.filter(z=>z<=2)];
+const layerPlan = ids.map((id,i) => ({id,dir:dirs[(signals.includes(id) ? signals.indexOf(id) : i)%2]}));
 const classes = __CLI__.args.classes.map(c => ({...c, layers:c.name.startsWith("PWR")
-  ? [...ids.filter(z=>z>2),...ids.filter(z=>z<=2)] : ids}));
+  ? power : signals}));
 const job = await eda.pcb_Document.startAutoRouting({
   optimization: EPCB_AutoRoutingOptimization.ULTRA_FAST,
   existingPrimitiveMode: mode,
   engineConfig: {classes, layers:layerPlan}
 });
 return job && {jobId:job.jobId,layerPlan,classes};
-""",keep=keep,classes=profile["classes"],first=profile['layerPlan'][0]['dir'])
+""",keep=keep,classes=classes,protectedPlanes=protected,signalOrder=signals,powerOrder=power,
+        first=profile['layerPlan'][0]['dir'])
     if job and 'layerPlan' in job:
         profile.update(layerPlan=job['layerPlan'],classes=job['classes'])
     if not job:
@@ -578,11 +653,11 @@ def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,part
         verify_parts(client.run('return await eda.pcb_PrimitiveComponent.getAll()'),poses,pins,True)
 
     try:
-        result = sch_emit.verify(client,project,sch,pins,activate) if sch else {}
+        result = sch_emit.verify(client,project,sch,sch.get('pins',pins),activate) if sch else {}
         activate(client,project,pcb)
         reopen()
         if autoroute:
-            status = auto_route(client,keep,timeout,profile)
+            status = auto_route(client,keep,timeout,profile,pour_plan=plan)
             result.update(autoRoute=status,existingPrimitiveMode='keep' if keep else 'remove')
             if status['state']=='completed':
                 reopen()
@@ -618,7 +693,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                   report=None,eda=None,autoroute=False,keep_traces=None,route_timeout=120,
                   schematic=None,plan=None,no_schematic=False,paper='auto',redraw=False,multi_sheet: bool = False,
                   wire_policy=None,pour=None,pour_layers='auto',pour_inset=.3,
-                  target_layers=None,add_layers=False):
+                  target_layers=None,add_layers=False,replacements=None,adaptive_width=False,sync_3d=False):
     source = board_source(source,board)
     path = source.path.resolve()
     root = path.parent if path.is_file() and path.suffix.lower()=='.eprj3' else path
@@ -637,6 +712,8 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
             raise ValueError('报告路径与工程冲突')
     if autoroute and not eda:
         raise ValueError('--autoroute 需要 --eda')
+    if sync_3d and not eda:
+        raise ValueError('--sync-3d 需要 --eda')
     if keep_traces is not None and not autoroute:
         raise ValueError('保留或替换走线需要 --autoroute')
     if type(route_timeout)!=int or route_timeout<=0:
@@ -647,7 +724,9 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     if traced and candidate!=traces_report['candidate']:
         raise ValueError('布局与走线候选号冲突')
     source = board_source(source,layout.get('boardUuid'))
-    geometry = project_geometry(source,layout['keptRefs'])
+    approved,library = _resolved(replacements) if replacements is not None else (None,{})
+    geometry = project_geometry(source,layout['keptRefs'],approved)
+    changes = {r:i for r,i in (approved or {}).items() if r in geometry[1]}
     c,placed_pads,_ = inputs(source,layout,candidate,geometry)
     size = c['size']
     original = geometry[0]
@@ -662,13 +741,19 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
         raise ValueError(f"走线几何违规 {audit['violations'][0]}")
     pcb,board_id,stamp = uid(),uid(),int(time.time()*1000)
     docs = documents(path)
+    if changes:
+        _merge_library(docs,library,changes)
+    sync3d_report = None
+    if sync_3d:
+        from src.parts.sync3d import sync_docs_3d
+        sync3d_report = sync_docs_3d(docs,eda)
     src = docs['PCB',geometry[3]]
     stackup = upgrade_stackup(src,target_layers,add_layers=add_layers)
     enabled = signal_layers(src)
     if traced and any(LAYER_IDS[leg['layer']] not in enabled
                       for trace in traces_report['traces'] for leg in runs(trace)):
         raise ValueError('走线使用了未启用的铜层，请指定 --target-layers')
-    libs,rows,pins = assemble(docs,geometry,poses,size,pcb,board_id,stamp)
+    libs,rows,pins = assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes)
     if 'mechanical' in c:
         from src.project.mechanical import mechanical, mounting_pad
         m = mechanical(c['mechanical'],size)
@@ -683,7 +768,8 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
         wire_policy = traces_report.get('wirePolicy')
     if isinstance(wire_policy,(str,Path)):
         wire_policy = json.loads(Path(wire_policy).read_text('utf-8-sig'))
-    profile = extract_routing_profile(src,nets,size,wire_policy,traces_report["rules"] if traced else None)
+    profile = extract_routing_profile(src,nets,size,wire_policy,traces_report["rules"] if traced else None,
+                                      adaptive_width=adaptive_width,parts=geometry[1],layer_count=stackup['targetLayers'])
     for pair in profile['pairs']:
         pair['endpoints'] = sorted(ref for ref,pads in pins.items()
                                    if {pair['positive'],pair['negative']}<=set(pads.values()))
@@ -739,7 +825,9 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                     report and folder in report.resolve().parents):
                 raise ValueError('外部原理图目录无效或与输出冲突')
             docs = documents(folder)
-        sch = sch_emit.prepare(docs,src,rows,inspect_project(source),schematic,plan,libraries,paper,redraw,multi_sheet)
+            if changes:
+                _merge_library(docs,library,changes)
+        sch = sch_emit.prepare(docs,src,rows,inspect_project(source),schematic,plan,libraries,paper,redraw,multi_sheet,changes)
         if redraw and not sch:
             raise ValueError('缺少可重绘的源原理图')
         if sch and report and (out/'sch').resolve() in (report.resolve(),*report.resolve().parents):
@@ -768,13 +856,27 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                   sizeMm=size,outlineMode=mode,offlineVerified=False,hasSchematic=bool(sch),
                   schematicMode=sch['mode'] if sch else 'none',routingProfile=profile,
                   stackup=stackup,pourSource=origin,pourPlan=regions,silkscreen=silk_report)
+    if sync3d_report is not None:
+        result['sync3d'] = sync3d_report
     if power_analysis:
         result['powerAnalysis'] = power_analysis
     if sch and 'draw' in sch:
         result.update(schematicWired=False,schematicPaper=sch['draw']['paper'],
                       schematicPageCount=sch['draw']['pageCount'],nativeFrame=sch['draw']['nativeFrame'],schematicModules=sch['draw']['spec']['modules'])
-    if redraw and not eda:
-        result['offlineNetLabels'] = sch_emit.label_wires(docs,sch,pins)
+    result['replacedComponents'] = [
+        dict(ref=r,oldLcsc=i['lcsc'],newLcsc=i['resolvedLcsc'],oldPackage=i['package'],
+             newPackage=i['resolvedAttrs'].get('Supplier Footprint') or i['targetPackage'],newMpn=i['resolvedMpn'])
+        for r,i in sorted(changes.items())]
+    if sch and changes:
+        # Unmapped symbol terminals are NC. Mechanical pads need no schematic terminal.
+        sch_pins = dict(pins)
+        for r,item in changes.items():
+            ref = mapping[r] if schematic else r
+            numbers = sch_emit.pin_numbers(docs['SYMBOL',item['resolvedSymbolUuid']])
+            sch_pins[ref] = {n:pins[ref].get(n,'') for n in numbers.values()}
+        sch['pins'] = sch_pins
+    if not eda and sch and 'draw' in sch and (redraw or changes):
+        result['offlineNetLabels'] = sch_emit.label_wires(docs,sch,sch.get('pins',pins))
     if traced:
         lines = list(copper(traces_report,audit,size))
         result['wireAudit'] = wiring.audit([v for h,v in lines if h['type']=='LINE'],profile,traces_report['rules'])
@@ -817,7 +919,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pcb_mini.py build',description=__doc__)
     parser.add_argument('source',type=Path)
-    for key in ('layout','out','traces','report'):
+    for key in ('layout','out','traces','report','replacements'):
         parser.add_argument('--'+key,type=Path,required=key in ('layout','out'))
     for key in ('board','name','eda'):
         parser.add_argument('--'+key)
@@ -828,6 +930,8 @@ def main(argv=None):
     parser.add_argument('--plan',type=Path)
     parser.add_argument('--redraw',action='store_true',help='使用源符号按模块紧凑重绘原理图')
     parser.add_argument('--no-schematic',action='store_true')
+    parser.add_argument('--adaptive-width',action='store_true',help='细间距或四层及以上板按工艺下限调整信号线宽')
+    parser.add_argument('--sync-3d',action='store_true',help='按 LCSC 编号向国内立创库同步海外/旧版工程缺失或失效的 3D 模型')
     parser.add_argument('--wire-policy',type=Path,help='逐网线宽及差分对规则 JSON')
     stack = parser.add_mutually_exclusive_group()
     stack.add_argument('--target-layers',type=int,choices=(2,4,6),help='指定目标铜层数，禁止降层')

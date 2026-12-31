@@ -2,7 +2,7 @@
 import json
 
 from shapely.geometry import Polygon, box
-from src.pcb.place import mil
+from src.project.geometry import mil
 from src.project.inspect import MM
 from src.project.outline import parse_path, region
 from src.project.power_pour import contour

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from test_project_fit import synthetic
-from src.pcb.place import compact, mil
+from src.project.geometry import compact, mil
 from src.project.build import build_project, documents, main
 from src.project.fit import fit_project
 from src.project.geometry import project_geometry

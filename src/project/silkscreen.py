@@ -161,7 +161,7 @@ def label(rows,parts,poses,c):
             continue
         candidates = [v for h,v in children if v['key']=='Designator' and v.get('value')==ref]
         if not candidates:
-            from src.pcb.place import uid
+            from src.project.geometry import uid
             attr = dict(parentId=header['id'],key='Designator',value=ref,fontFamily='default',
                         locked=False,mirror=False,reverse=False,zIndex=-1)
             rows.append((dict(type='ATTR',id=uid()),attr))

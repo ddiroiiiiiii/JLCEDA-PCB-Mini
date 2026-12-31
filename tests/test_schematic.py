@@ -155,21 +155,3 @@ class SchematicCliTests(unittest.TestCase):
                 merge(None, catalog, frame, target, {"title": "T", "subtitle": "S"}, "A4", {"R1": [300, 400], "R2": [500, 400]})
             with self.assertRaisesRegex(ValueError, "多出"):
                 merge(None, catalog, frame, target, {"title": "T", "subtitle": "S"}, "A4", {"R2": [500, 400]})
-
-    def test_real_header_sheet(self):
-        from src.schematic.schematic_cli import df_pill_pins
-        import csv
-        root = Path(__file__).resolve().parents[1] / "hardware/DF-Pill"
-        pins = df_pill_pins()
-        self.assertEqual((len(pins), list(pins.values()).count(None)), (91, 20))
-        with (root / "bom-headers.csv").open(encoding="utf-8-sig") as f:
-            refs = {row["Ref"] for row in csv.DictReader(f) if row["LCSC"]}
-        nets = {}
-        for pin, net in pins.items():
-            ref, number = pin.split(".")
-            nets.setdefault(ref, {})[number] = net or ""
-        layout = json.loads((root / "layout.json").read_text("utf-8"))
-        size, positions = plan(layout, nets, "auto")
-        self.assertEqual(size, "A4")
-        self.assertEqual(set(positions), refs)
-        self.assertEqual(len(refs), 14)

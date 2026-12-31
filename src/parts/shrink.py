@@ -1,5 +1,8 @@
-"""Offline footprint suggestions. Dimensions and land patterns are nominal, in mm."""
+"""Suggest nominal footprints and resolve approved parts against an LCSC project."""
 import argparse
+import csv
+from copy import deepcopy
+import subprocess
 import json
 import re
 from pathlib import Path
@@ -259,17 +262,217 @@ def load_replacements(path_or_data, *, expected_source_id=None, expected_board_u
     return result
 
 
+def _rule_key(package, value):
+    value = str(value).strip()
+    for parse in (capacitance, resistance):
+        number = parse(value)
+        if number is not None:
+            return package.upper(), parse.__name__, number
+    return package.upper(), 'text', value.casefold()
+
+
+def _catalog(source, *, use_builtin=False):
+    from src.parts.builtin_catalog import builtin_catalog
+
+    if source == 'builtin' or (source == Path('builtin') and not source.is_file()):
+        source = builtin_catalog()
+    elif use_builtin:
+        refs, rules = _catalog(builtin_catalog())
+        if source is not None:
+            custom_refs, custom_rules = _catalog(source)
+            refs.update(custom_refs)
+            rules.update(custom_rules)
+        return refs, rules
+    elif source is None:
+        raise ValueError('请指定 catalog 或启用 builtin_catalog')
+    refs, rules = {}, {}
+    if not isinstance(source, dict) and Path(source).suffix.lower() == '.csv':
+        with Path(source).open(encoding='utf-8-sig', newline='') as stream:
+            entries = []
+            for row in csv.DictReader(stream):
+                if None in row:
+                    raise ValueError('CSV 含多余列，请用双引号包围 PinMap')
+                entry = dict(lcsc=row['LCSC'], mpn=row.get('MPN'))
+                if row.get('PinMap'):
+                    pairs = [pair.split(':') for pair in row['PinMap'].split(',')]
+                    entry['pinMap'] = dict(pairs)
+                    if len(pairs) != len(entry['pinMap']):
+                        raise ValueError('pinMap 重复引脚')
+                ref = (row.get('Ref') or '').strip()
+                if not ref:
+                    entry.update(targetPackage=row['TargetPackage'],value=row['Value'])
+                entries.append((ref,entry))
+    else:
+        data = source if isinstance(source,dict) else json.loads(Path(source).read_text('utf-8-sig'))
+        entries = list(data.get('refs', {} if 'rules' in data else data).items())
+        entries.extend((None, rule) for rule in data.get('rules', []))
+    for ref, entry in entries:
+        table = refs if ref else rules
+        key = ref or _rule_key(entry['targetPackage'], entry['value'])
+        if key in table:
+            raise ValueError(f'catalog 重复规则 {key}')
+        table[key] = entry
+    return refs, rules
+
+
+def _fetch(folder, codes, eda):
+    from src.parts import lcsc
+    client = lcsc.Editor(eda)
+    keys = ('ref','code','mpn','uuid','libraryUuid','symbol','footprint')
+    try:
+        items = lcsc.requests(list(codes))
+        for item in items:
+            item['mpn'] = codes[item['code']]
+        client.open()
+        lcsc.select(items, client.run(lcsc.LOOKUP, codes=list(codes)))
+        client.close()
+        project,page = lcsc.empty_project(folder)
+        client.open(project,page)
+        if client.run(lcsc.PLACE,page=page,items=[{k:i[k] for k in keys} for i in items]) is not True:
+            raise ValueError('编辑器未确认保存成功')
+        client.close()
+        client.open(project,page)
+        lcsc.verify(items,client.run(lcsc.READ))
+        lcsc.check_sources(folder,items)
+    finally:
+        client.close()
+
+
+def library_docs(folder):
+    from src.project.build import documents
+    docs = {}
+    for root in [folder, *sorted(folder.glob('batch-*/'))]:
+        for key,rows in documents(root).items():
+            if key[0] not in ('DEVICE','SYMBOL','FOOTPRINT','BLOB'):
+                continue
+            if key in docs and docs[key] != rows:
+                raise ValueError(f'库 UUID 冲突 {key}')
+            docs[key] = rows
+    return docs
+
+
+def _resolve_item(item, entry, docs):
+    from src.project.geometry import footprint
+    from src.project.sch_emit import meta, pin_numbers
+    ref = item['ref']
+    code,mpn = entry['lcsc'],entry['mpn']
+    matches = []
+    for (kind,key),rows in docs.items():
+        if kind == 'DEVICE':
+            attrs = meta(rows).get('attributes') or {}
+            if attrs.get('Supplier Part') == code and (not mpn or attrs.get('Manufacturer Part') == mpn):
+                matches.append((key, attrs))
+    if len(matches) != 1:
+        raise ValueError(f'{ref} {code} {mpn} 精确匹配 {len(matches)} 个 DEVICE')
+    device,attrs = matches[0]
+    symbol,fp = attrs.get('Symbol'),attrs.get('Footprint')
+    try:
+        geometry = footprint((h['type'],h.get('id'),v) for h,v in docs['FOOTPRINT',fp])
+        numbers = pin_numbers(docs['SYMBOL',symbol])
+    except KeyError as exc:
+        raise ValueError(f'{ref} 库文档不完整 {exc}') from exc
+    old = {p['pin'] for p in item['geometry']['pads']}
+    new = {p['pin'] for p in geometry['pads']}
+    mapping = entry.get('pinMap')
+    if mapping is None:
+        if old != new or (len(old)>2 and (item['status']=='review' or
+                ref.upper().startswith(('U','IC','Q','PMIC')) or item['targetPackage']=='SOT-23-5')):
+            raise ValueError(f'{ref} 必须显式提供 pinMap')
+        mapping = {n:n for n in sorted(old)}
+    if not isinstance(mapping,dict):
+        raise ValueError(f'{ref} pinMap 必须是对象')
+    pins = {str(k).strip():str(v).strip() for k,v in mapping.items()}
+    targets = set(pins.values())
+    if (not old or set(pins)!=old or len(targets)!=len(mapping) or
+            not targets <= new or not targets <= set(numbers.values())):
+        raise ValueError(f'{ref} pinMap 与源引脚、新封装或符号不匹配')
+    after = area(geometry['body'])
+    item.update(resolved=True, resolvedLcsc=code, resolvedMpn=attrs.get('Manufacturer Part',''),
+                resolvedDeviceUuid=device, resolvedSymbolUuid=symbol, resolvedFootprintUuid=fp,
+                resolvedAttrs=attrs, pinMap=pins, targetGeometry=geometry, areaAfterMm2=after,
+                savedAreaMm2=round(item['areaBeforeMm2']-after,10))
+
+
+def resolve_shrink(source, catalog=None, out=None, *, eda=None, library_project=None,
+                   partial=False, builtin_catalog=False):
+    if out is None:
+        raise ValueError('请指定输出目录')
+    if bool(eda) == bool(library_project):
+        raise ValueError('请指定 --eda 或 --library-project 其中之一')
+    out = Path(out)
+    if out.exists() or out.is_symlink():
+        raise ValueError('输出目录已存在')
+    data = deepcopy(source) if isinstance(source,dict) else json.loads(Path(source).read_text('utf-8-sig'))
+    approved = load_replacements(data)
+    refs,rules = _catalog(catalog, use_builtin=builtin_catalog)
+    missing,matched,codes = [],{},{}
+    for ref,item in approved.items():
+        entry = refs.get(ref)
+        if entry is None:
+            entry = rules.get(_rule_key(item.get('targetPackage') or '',item['value']),{})
+        code = (entry.get('lcsc') or '').strip().upper()
+        if not code:
+            missing.append(ref)
+            item.update(approved=False,resolved=False)
+            continue
+        mpn = (entry.get('mpn') or '').strip()
+        if codes.get(code) and mpn and codes[code]!=mpn:
+            raise ValueError(f'{code} 型号冲突')
+        codes[code] = mpn or codes.get(code,'')
+        matched[ref] = dict(entry,lcsc=code,mpn=mpn)
+    if missing and not partial:
+        raise ValueError('catalog 缺少 LCSC 位号 '+', '.join(missing))
+    folder = (out/'library' if eda else Path(library_project)).resolve()
+    if eda:
+        out.mkdir(parents=True)
+        pairs = list(codes.items())
+        if not pairs:
+            folder.mkdir()
+        for i in range(0,len(pairs),50):
+            _fetch(folder if not i else folder/f'batch-{i//50+1}',dict(pairs[i:i+50]),eda)
+    elif not folder.is_dir():
+        raise ValueError('库工程目录不存在')
+    docs = library_docs(folder)
+    for ref,entry in matched.items():
+        _resolve_item(approved[ref],entry,docs)
+    data.update(resolved=True,libraryProject=str(folder),unresolvedRefs=missing)
+    summary = data['summary']
+    total = summary['totalBodyAreaMm2']
+    saved = round(sum(approved[r]['savedAreaMm2'] for r in matched),10)
+    summary.update(approvedCount=len(matched),savedApprovedMm2=saved,afterApprovedAreaMm2=round(total-saved,10),
+                   savedApprovedPct=round(100*saved/total,6) if total else 0)
+    if not eda:
+        out.mkdir(parents=True)
+    with (out/'resolved-replacements.json').open('x',encoding='utf8') as stream:
+        json.dump(data,stream,ensure_ascii=False,indent=2,allow_nan=False)
+    return data
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='pcb_mini.py shrink-parts')
-    parser.add_argument('action', choices=['analyze'])
+    parser.add_argument('action', choices=['analyze','resolve'])
     parser.add_argument('source',type=Path)
     parser.add_argument('--board')
     parser.add_argument('--target',default='0402',choices=CHIPS)
     parser.add_argument('--plan',type=Path,help='仅分析裁剪清单中的保留器件')
     parser.add_argument('--include-review',action='store_true')
     parser.add_argument('--out',type=Path)
+    parser.add_argument('--catalog',help='CSV / JSON 路径或 builtin')
+    parser.add_argument('--builtin-catalog',action='store_true',help='启用内置 0402 阻容库，自定义规则优先')
+    parser.add_argument('--partial',action='store_true')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--eda')
+    group.add_argument('--library-project',type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.action=='resolve':
+            if not (args.catalog or args.builtin_catalog) or not args.out:
+                parser.error('resolve 需要 --catalog 或 --builtin-catalog，并指定 --out')
+            report = resolve_shrink(args.source,args.catalog,args.out,eda=args.eda,
+                                    builtin_catalog=args.builtin_catalog,library_project=args.library_project,partial=args.partial)
+            print(json.dumps(dict(out=str(args.out/'resolved-replacements.json'),summary=report['summary'],
+                                  unresolvedRefs=report['unresolvedRefs']),ensure_ascii=False))
+            return 0
         report = analyze_shrink(args.source, board=args.board, target_passive=args.target,
                                 include_review=args.include_review, shrink=args.plan)
         if args.out:
@@ -278,5 +481,5 @@ def main(argv=None):
             report = dict(out=str(args.out),summary=report['summary'])
         print(json.dumps(report,ensure_ascii=False,allow_nan=False))
         return 0
-    except (OSError, ValueError, TypeError, KeyError, BadZipFile) as exc:
+    except (OSError, ValueError, TypeError, KeyError, subprocess.TimeoutExpired, BadZipFile) as exc:
         parser.error(str(exc))

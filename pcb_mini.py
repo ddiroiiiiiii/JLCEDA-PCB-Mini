@@ -6,28 +6,26 @@ if __name__ == "__main__":
 
 通用工程工具（离线）
   enclosure   四面开窗外壳与干涉检查（离线 OBJ、估高或实机导出）
-  pipeline    一次运行离线流程并生成结果目录
+  pipeline    一键裁剪、缩件、布局、试布、建板及生产包导出
   sweep       扫描候选板框尺寸，比较布局和试布可行性
   inspect     读取器件、板框、模块与引脚网络
-  shrink-parts   可用 --plan 仅分析保留器件的封装缩小候选与保护条件
+  shrink-parts   分析封装缩小候选并解析真实立创器件库（analyze / resolve）
   compare-parts  根据本地候选表比较封装尺寸与规格
   native-usb  按明确的引脚映射移除桥接芯片并复核 USB 通道
   prune       按功能裁剪，输出 BOM、网络、原理图分区和计划
-  infer       从源板推导探出器件、接口锚点和关键阻容邻近约束
+  infer       从源板推导探出器件、接口锚点和关键阻容邻近约束，--clusters 扩展接口及芯片外围识别，支持 --replacements
   fit         检查矩形布局约束，生成与比较候选布局
   traces      规划或复验1/2/4/6 层正交布线草案
+  report      生成单文件中文 HTML 工程验收总报告
   preview     将布局、分层布线和连接缺口绘制为 SVG
   ui          启动本地可视化缩板选型工作台（浏览器交互界面）
 
 嘉立创专业版
-  build       生成原理图与 PCB 工程，可用 --add-layers 或 --target-layers 升层，可选实机布线、铺铜与 DRC
+  build       生成原理图与 PCB 工程，支持 --replacements 真实替换器件、--add-layers 升层、--adaptive-width 自适应线宽、--sync-3d 同步 3D 模型及实机布线/铺铜/DRC
+  sync-3d     按 LCSC 编号向国内嘉立创库同步海外/旧版工程缺失或失效的 3D 模型绑定
   parts       按 LCSC 编号或 BOM 选料
   schematic   按网络和分区生成原理图
   export      导出或审计生产包
-
-DF-Pill 示例与兼容入口
-  place / route / check3d / report    固定案例工具
-  baseline    查看原板测量记录
 
 运行 python pcb_mini.py <命令> --help 查看参数。""")
     elif sys.argv[1:2]==["enclosure"]:
@@ -38,6 +36,9 @@ DF-Pill 示例与兼容入口
         sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["build"]:
         from src.project.build import main
+        sys.exit(main(sys.argv[2:]))
+    elif sys.argv[1:2]==["sync-3d"]:
+        from src.parts.sync3d import main
         sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["sweep"]:
         from src.project.sweep import main
@@ -51,10 +52,9 @@ DF-Pill 示例与兼容入口
     elif sys.argv[1:2]==["compare-parts"]:
         from src.parts.compare import main
         sys.exit(main(sys.argv[2:]))
-    elif sys.argv[1:2]==["baseline"]:
-        from src.space.df_pill import main
-        del sys.argv[1]
-        main()
+    elif sys.argv[1:2]==["report"]:
+        from src.views.report import main
+        sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["preview"]:
         from src.views.preview import main
         main(sys.argv[2:])
@@ -82,26 +82,6 @@ DF-Pill 示例与兼容入口
     elif sys.argv[1:2]==["schematic"]:
         from src.schematic.schematic_cli import main
         main(sys.argv[2:])
-    elif sys.argv[1:2]==["route"]:
-        from src.pcb.route import main
-        main(sys.argv[2:])
-    elif sys.argv[1:2]==["place"]:
-        from src.pcb.place import main
-        main(sys.argv[2:])
-    elif sys.argv[1:2]==["report"]:
-        from src.views.signoff import main
-        try:
-            main(sys.argv[2:])
-        except (OSError, KeyError, ValueError) as exc:
-            import argparse
-            argparse.ArgumentParser(prog="pcb_mini.py report").error(str(exc))
-    elif sys.argv[1:2]==["check3d"]:
-        from src.space.enclosure import main
-        try:
-            main(sys.argv[2:])
-        except (OSError, KeyError, ValueError) as exc:
-            import argparse
-            argparse.ArgumentParser(prog="pcb_mini.py check3d").error(str(exc))
     elif sys.argv[1:2]==["export"]:
         from src.pcb.manufacture import audit, export_package
         import argparse, json
@@ -137,5 +117,5 @@ DF-Pill 示例与兼容入口
         except (OSError, KeyError, ValueError) as exc:
             parser.error(str(exc))
     else:
-        from src.space.df_pill import main
-        main()
+        sys.stderr.write(f"未知命令：{sys.argv[1]}，请运行 python pcb_mini.py --help 查看可用命令。\n")
+        sys.exit(2)

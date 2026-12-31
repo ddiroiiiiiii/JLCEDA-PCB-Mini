@@ -4,6 +4,7 @@ from src.project.outline import profile, MM
 
 # Normal clearance drill. Head/tool envelope is a project allowance, not a fastener spec.
 DRILLS = {'M1.6':1.8,'M2':2.2}
+DEFAULT_MECHANICAL = {'cornerRadiusMm':2.0,'screw':'M2'}
 
 
 def mechanical(spec,size):

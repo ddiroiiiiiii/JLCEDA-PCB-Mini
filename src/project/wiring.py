@@ -1,5 +1,7 @@
 """Resolve trace geometry from project rules. Native lengths are in mil."""
 from collections import defaultdict
+from math import dist, hypot, isfinite
+from itertools import combinations
 import re
 from statistics import median
 from shapely.geometry import LineString
@@ -31,6 +33,13 @@ def defaults(rows):
                 values = [item[key]*scale for item in rule['content'] if key in item]
                 if values:
                     result[name] = positive(max(values),name)
+        for section,key,name in [('track','stroMin','trackMin'),('spacing','spacMin','spacingMin')]:
+            rule = ctx.get(section,{})
+            if rule.get('isOpen'):
+                for item in rule.get('content') or ():
+                    x = item.get(key)
+                    if type(x) in (int,float) and isfinite(x) and x>0:
+                        result[name] = min(result.get(name,x),x)
         if 'differPairLenTolerMax' in ctx:
             result['skew'] = finite(ctx['differPairLenTolerMax'],'差分容差')*scale
     return result
@@ -42,7 +51,19 @@ def usb_peer(net):
     return None
 
 
-def resolve(rows,nets,typical,policy):
+def min_pad_pitch(parts):
+    pitches = {}
+    for ref,part in parts.items():
+        pads = part['geometry']['pads']
+        if len(pads)>=3:
+            pitch = min((dist(a['center'],b['center']) for a,b in combinations(pads,2)
+                         if a['pin']!=b['pin']),default=None)
+            if pitch is not None:
+                pitches[ref] = pitch
+    return pitches
+
+
+def resolve(rows,nets,typical,policy,*,adaptive_width=False,parts=None,layer_count=None):
     if not isinstance(policy,dict) or policy.keys()-{'widths','pairs'}:
         raise ValueError('布线策略仅支持 widths 和 pairs')
     overrides = policy.get('widths',{})
@@ -88,10 +109,40 @@ def resolve(rows,nets,typical,policy):
     for n in used:
         if 'pair' in rules and rules['pair']>=evidence[n]['widthMil']:
             evidence[n] = dict(widthMil=rules['pair'],reason='源工程差分默认线宽')
+    if adaptive_width:
+        floor = max(rules.get('trackMin') or 5.0,4.0)
+        target = max(floor,6.0)
+        fine = {net for ref,pitch in min_pad_pitch(parts or {}).items() if pitch<=.65+1e-9
+                for net in parts[ref].get('pinNets',{}).values() or parts[ref].get('nets',()) if net}
+        # Keep the two members of a differential pair at the same fanout width.
+        for pair in pairs:
+            members = {pair['positive'],pair['negative']}
+            if members & fine:
+                fine.update(members)
+        for net,data in evidence.items():
+            causes = []
+            if net in fine:
+                causes.append('细间距封装扇出（间距≤0.65 mm）')
+            if layer_count is not None and layer_count>=4:
+                causes.append(f'{layer_count} 层高层板')
+            width = data['widthMil']
+            if power(net):
+                width = max(width,10.0,floor)
+                causes = ['电源网保留载流能力']
+            elif causes and width>target:
+                width = target
+            elif width<floor:
+                width = floor
+                causes = ['满足工艺下限']
+            if width!=data['widthMil']:
+                data.update(widthMil=width,reason='、'.join(causes)+f'，安全下限 floor={floor:g} mil')
     for net,data in overrides.items():
         if not isinstance(data,dict) or data.keys()!={'widthMil','reason'} or not isinstance(data['reason'],str) or not data['reason'].strip():
             raise ValueError(f'{net} 需指定 widthMil 并记录 reason')
-        if positive(data['widthMil'],net)<evidence[net]['widthMil']-1e-6:
+        minimum = floor if adaptive_width else evidence[net]['widthMil']
+        if positive(data['widthMil'],net)<minimum-1e-6:
+            if adaptive_width:
+                raise ValueError(f'{net} 低于安全下限 floor={floor:g} mil')
             raise ValueError(f'{net} 低于基准线宽，请优先调整空间或布局')
         evidence[net] = dict(data)
     resolved = []
@@ -163,6 +214,9 @@ def audit(lines,profile,routing_rules=None):
     minimum = None if clearance is None else finite(clearance,'布线净距')/MM
     groups = defaultdict(list)
     bad = []
+    neck_down = []
+    adaptive = profile.get('adaptiveWidth')
+    floor = max(profile.get('trackMinMil') or 5.0,4.0) if adaptive else None
     for i,v in enumerate(lines):
         n = v.get('netName') or v.get('net')
         layer = int(v.get('layerId',0))
@@ -171,7 +225,17 @@ def audit(lines,profile,routing_rules=None):
         width = v.get('width')
         target = profile['widthBasis'].get(n,{}).get('widthMil')
         if target is None or width is None or abs(finite(width,n)-target)>.001:
-            bad.append(dict(index=i,net=n,widthMil=width,targetMil=target))
+            segment = dict(index=i,net=n,widthMil=width,targetMil=target)
+            if (adaptive and target is not None and width is not None
+                    and floor-.001 <= width < target-.001
+                    and all(v.get(k) is not None for k in ('startX','startY','endX','endY'))):
+                length = hypot(v['endX']-v['startX'],v['endY']-v['startY'])
+                if length <= 48:
+                    neck_down.append(dict(segment,lengthMil=length))
+                else:
+                    bad.append(segment)
+            else:
+                bad.append(segment)
         groups[n].append(dict(v,layerId=layer))
     pairs = []
     for rule in profile['pairs']:
@@ -228,5 +292,6 @@ def audit(lines,profile,routing_rules=None):
                           routingClearanceMil=None if minimum is None else round(minimum,6),
                           targetGapMil=rule['gapMil'],toleranceMil=rule['toleranceMil'],
                           unmatchedSpans=unmatched,issues=sorted(set(issue))))
-    return dict(widthViolations=bad,checkedSegments=sum(map(len,groups.values())),pairChecks=pairs,
+    return dict(neckDownCount=len(neck_down),**({'neckDownSegments':neck_down} if neck_down else {}),
+                widthViolations=bad,checkedSegments=sum(map(len,groups.values())),pairChecks=pairs,
                 passed=bool(groups) and not bad and not any(p['issues'] for p in pairs))

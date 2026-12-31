@@ -265,20 +265,12 @@ def native_frame(root, exe):
     return frame
 
 
-def df_pill_pins():
-    from src.schematic.circuit_check import schematic
-    _, pins = schematic(Path(__file__).resolve().parents[2]/"hardware/DF-Pill")
-    return {key: net for key, (_, net) in pins.items()}
-
-
 def main(argv=None):
     parser=argparse.ArgumentParser(prog="pcb_mini.py schematic",description="生成并验证模块化分区原理图")
     parser.add_argument("--catalog",type=Path,required=True,help="包含 sch/Main/Parts.esch2 的商城选料工程目录")
     parser.add_argument("--frame",type=Path,help="提供图框的空白 .esch2 文件")
     parser.add_argument("--layout",type=Path,required=True,help="分区布局 JSON")
-    inputs=parser.add_mutually_exclusive_group(required=True)
-    inputs.add_argument("--df-pill",action="store_true",help="读取并校验随附 DF-Pill 原理图的引脚连接")
-    inputs.add_argument("--nets",type=Path,help="pinMap JSON（如 U2.1 -> +3V3/NC）")
+    parser.add_argument("--nets",type=Path,required=True,help="pinMap JSON（如 U2.1 -> +3V3/NC）")
     parser.add_argument("--original",type=Path,help="可选：提供非采购占位器件的旧 .esch2")
     parser.add_argument("--paper",default="auto",choices=("auto",*PAPER))
     parser.add_argument("--eda",default="lceda-pro",help="嘉立创专业版客户端路径")
@@ -287,7 +279,7 @@ def main(argv=None):
     args=parser.parse_args(argv)
     if args.out.exists():
         parser.error("输出目录已存在，请换一个新目录")
-    raw_nets=df_pill_pins() if args.df_pill else json.loads(args.nets.read_text("utf-8-sig"))
+    raw_nets=json.loads(args.nets.read_text("utf-8-sig"))
     pin_map=raw_nets.get("pinMap",raw_nets)
     nets={}
     for key,val in pin_map.items():

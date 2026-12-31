@@ -51,10 +51,76 @@ def critical_pads(parts,ref):
             yield pin,net,datum(parts,ref,pin,(*part['posMm'],part['rotation']))
 
 
-def nearby(parts,anchors,threshold,margin,floor,reasons):
+def crystal(ref,p):
+    desc = ' '.join(str(p.get(k,'')) for k in ('value','mpn','package'))
+    return (re.match(r'^(?:X|Y|XTAL)\d',ref,re.I) or
+            re.search('晶振|crystal|xtal|oscillator',desc,re.I) or
+            p['pinCount'] in (2,4) and re.search('[km]Hz',desc,re.I))
+
+
+def cluster_rules(parts,anchors,signals,rules,reasons,threshold,margin,floor):
+    degree = Counter(n for p in parts.values() for n in p['pinNets'].values() if n)
+    best = {}
+    crystals = defaultdict(list)
+    for rule in rules:
+        ref = rule['ref']
+        key = ref+'.'+rule['pin']
+        if key not in reasons:
+            key = ref
+        info = reasons[key]
+        if info.get('kind')=='crystal':
+            crystals[ref].append((info['sourceDistanceMm'],key,rule,info))
+        elif ref not in best or info['sourceDistanceMm']<best[ref][0]:
+            best[ref] = (info['sourceDistanceMm'],key,rule,info)
+    for ref,p in sorted(parts.items()):
+        if ref in anchors or p['pinCount']!=2 or crystal(ref,p):
+            continue
+        inductor = ref.upper().startswith('L') or re.search(
+            r'[uµμn]H\b',f"{p.get('value','')} {p.get('mpn','')}",re.I)
+        if not inductor and not re.match(r'^[RCLD]\d',ref,re.I):
+            continue
+        counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
+        # Prefer a regulator's switch node over a nearby load on the output side.
+        switches = {(net,ic) for net in p['pinNets'].values() for ic,_,_ in signals.get(net,())
+                    if inductor and (parts[ic]['module']=='power_regulator'
+                                     or re.fullmatch(r'(?:SW|LX|PHASE)_?\d*',net,re.I))}
+        for pin,net in p['pinNets'].items():
+            if counts[pin]!=1 or net not in signals:
+                continue
+            xy = datum(parts,ref,pin,(*p['posMm'],p['rotation']))
+            for ic,ipin,point in signals[net]:
+                d = dist(xy,point)
+                if switches and (net,ic) not in switches:
+                    continue
+                if not inductor and (parts[ic]['pinCount']<4 or degree[net]>4 or d>threshold+EPS):
+                    continue
+                if ref in best and best[ref][0]<=d:
+                    continue
+                limit = max(4.,d+1.5) if inductor else max(floor,d+margin)
+                rule = dict(ref=ref,pin=pin,target=ic,targetPin=ipin,metric='euclidean',
+                            maxDistanceMm=round(limit,2))
+                info = dict(sourceDistanceMm=round(d,7),net=net,kind='inductor' if inductor else 'local')
+                best[ref] = (d,ref,rule,info)
+    reasons.clear()
+    selected = [v for r,v in best.items() if r not in crystals]
+    for matches in crystals.values():
+        selected.extend(sorted(matches)[:2])
+    result = []
+    for _,key,rule,info in selected:
+        reasons[key] = info
+        result.append(rule)
+    return result
+
+
+def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
+    def is_ic(ref,p):
+        return (p['pinCount']>=3 and not crystal(ref,p) and
+                (p.get('isMcu') or p['module']=='power_regulator' or re.match(r'^(U|IC)\d',ref,re.I)))
+
     targets = defaultdict(list)
     for ref,p in parts.items():
-        if p.get('isMcu') or p['module']=='power_regulator' and p['pinCount']>=3:
+        if (p.get('isMcu') or p['module']=='power_regulator' and p['pinCount']>=3
+                or clusters and is_ic(ref,p) and p['pinCount']>=4):
             for pin,net,xy in critical_pads(parts,ref):
                 targets[net].append((ref,pin,xy))
     rules = []
@@ -74,7 +140,10 @@ def nearby(parts,anchors,threshold,margin,floor,reasons):
     # Match crystal pins to unique IC pads on the same signal, never through a supply.
     signals = defaultdict(list)
     for ref,p in sorted(parts.items()):
-        if not (p.get('isMcu') or re.fullmatch(r'U[0-9]+',ref,re.I)):
+        if clusters:
+            if not is_ic(ref,p):
+                continue
+        elif not (p.get('isMcu') or re.fullmatch(r'U[0-9]+',ref,re.I)):
             continue
         counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
         for pin,net in p['pinNets'].items():
@@ -82,17 +151,23 @@ def nearby(parts,anchors,threshold,margin,floor,reasons):
                 signals[net].append((ref,pin,datum(parts,ref,pin,(*p['posMm'],p['rotation']))))
     for ref,p in sorted(parts.items()):
         desc = ' '.join(str(p.get(k,'')) for k in ('value','mpn','package'))
-        if not (re.fullmatch(r'(Y|XTAL|X)[0-9]+',ref,re.I) or
+        if clusters:
+            if not crystal(ref,p):
+                continue
+        elif not (re.fullmatch(r'(Y|XTAL|X)[0-9]+',ref,re.I) or
                 re.search(r'晶振|crystal|xtal|oscillator',desc,re.I)):
             continue
         counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
         for pin,net in p['pinNets'].items():
-            if counts[pin]!=1 or len(signals.get(net,()))!=1:
+            candidates = signals.get(net,())
+            if clusters and len(candidates)>1:
+                candidates = [item for item in candidates if parts[item[0]].get('isMcu')]
+            if counts[pin]!=1 or len(candidates)!=1:
                 continue
-            if re.fullmatch(r'X[0-9]+',ref,re.I) and not re.search(
+            if not clusters and re.fullmatch(r'X[0-9]+',ref,re.I) and not re.search(
                     r'OSC|XTAL|晶振|crystal|[KM]Hz',net+' '+desc,re.I):
                 continue
-            ic,ipin,point = signals[net][0]
+            ic,ipin,point = candidates[0]
             if ic==ref:
                 continue
             d = dist(point,datum(parts,ref,pin,(*p['posMm'],p['rotation'])))
@@ -123,11 +198,14 @@ def nearby(parts,anchors,threshold,margin,floor,reasons):
             rules.append(dict(ref=r,pin=pin,target=u,targetPin=k,metric='euclidean',
                               maxDistanceMm=round(max(floor,d+margin),2)))
             reasons[f'{r}.{pin}'] = dict(sourceDistanceMm=round(d,7),net=net,kind='usb')
+    if clusters:
+        return cluster_rules(parts,anchors,signals,rules,reasons,threshold,margin,floor)
     return rules
 
 
 def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=1.5,
-                      proximity_threshold=8.0,proximity_margin=1.0,proximity_floor=3.5):
+                      proximity_threshold=8.0,proximity_margin=1.0,proximity_floor=3.5,
+                      clusters=False,replacements=None):
     check_distance(edge,'edge')
     check_distance(edge_threshold,'edge_threshold')
     check_distance(center_tol,'center_tol')
@@ -137,7 +215,10 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
     if shrink is not None and (not isinstance(shrink,dict) or not isinstance(shrink.get('keptRefs'),list)):
         raise ValueError('裁剪计划缺少 keptRefs 数组')
     path = board_source(path,shrink.get('boardUuid') if shrink else None)
-    board,parts,source_id,uid = project_geometry(path,shrink['keptRefs'] if shrink else None)
+    board,parts,source_id,uid = project_geometry(path,shrink['keptRefs'] if shrink else None,replacements)
+    if clusters:
+        edge_threshold = max(edge_threshold,6.)
+        proximity_floor = max(proximity_floor,4.)
     if shrink and shrink.get('sourceId')!=source_id:
         raise ValueError('裁剪计划来源不匹配，请用当前工程重新执行 prune')
     if shrink and shrink.get('originalBoardMm')!=board:
@@ -158,6 +239,22 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
             reasons['overhang'][ref] = dict(boxClearanceMm=round(gap,7),padClearanceMm=round(pad,7))
             if pad<edge-EPS:
                 warnings.append(f'{ref} 源板焊盘距板边 {pad:.5g} mm 小于 edge {edge} mm')
+        elif clusters:
+            port = p['pinCount']>=2 and re.match(r'^(CN|J|P|H|SW|BTN|ANT|SMA|UFL)',ref,re.I)
+            if (re.match(r'^(R|C|L|FB|D|Q|RN)\d',ref,re.I) or crystal(ref,p)
+                    or not port and p['module'] not in ('usb_interface','headers_connectors','buttons')):
+                continue
+            if gap>edge_threshold+EPS and not (port and re.match(r'^(CN|J|H|SW)',ref,re.I)
+                                               or p['module']=='headers_connectors'):
+                continue
+            # fit uses origin distances and needs one coordinate on each axis.
+            i = edges.index(gap)
+            key = ('left','right','top','bottom')[i]
+            offset = (x,w-x,y,h-y)[i]-gap
+            other = 'centerY' if i<2 else 'centerX'
+            anchors[ref] = {key:round(offset+max(edge,.5),7),other:'source','angle':a%360}
+            reasons['anchors'][ref] = dict(module=p['module'],axes=[key,other],angle=a%360)
+            continue
         elif (p['module'] not in ('usb_interface','headers_connectors','buttons')
               or re.fullmatch(r'(?:R|C|L|FB|D|Q|RN)\d+',ref,re.I) or gap>edge_threshold+EPS):
             continue
@@ -165,7 +262,7 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
         ky = axis(y,h,*edges[2:],('top','bottom','centerY'),edge_threshold,center_tol)
         anchors[ref] = {kx:'source',ky:'source','angle':a%360}
         reasons['anchors'][ref] = dict(module=p['module'],axes=[kx,ky],angle=a%360)
-    rules = nearby(parts,anchors,proximity_threshold,proximity_margin,proximity_floor,reasons['proximity'])
+    rules = nearby(parts,anchors,proximity_threshold,proximity_margin,proximity_floor,reasons['proximity'],clusters)
     c = dict(edge=edge)
     if reasons['overhang']:
         c['overhang'] = sorted(reasons['overhang'])
@@ -202,6 +299,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog='pcb_mini.py infer',description='从源板推导探出器件、板边锚点和关键阻容邻近约束（单位 mm）')
     parser.add_argument('source',type=Path)
     parser.add_argument('--board',help='目标 PCB 名称或 UUID')
+    parser.add_argument('--clusters',action='store_true',help='扩展板边接口及芯片周边阻容、电感、晶振约束')
+    parser.add_argument('--replacements',type=Path,help='替换器件清单 JSON')
     parser.add_argument('--plan',type=Path,help='裁剪计划 JSON')
     for name in ('edge',*OPTIONS.values()):
         parser.add_argument('--'+name.replace('_','-'),type=float,default=argparse.SUPPRESS)
@@ -211,7 +310,8 @@ def main(argv=None):
     try:
         shrink = json.loads(args.plan.read_text('utf-8-sig')) if args.plan else None
         opts = {k:v for k,v in vars(args).items() if k in ('edge',*OPTIONS.values())}
-        result = infer_constraints(board_source(args.source,args.board),shrink=shrink,**opts)
+        result = infer_constraints(board_source(args.source,args.board),shrink=shrink,clusters=args.clusters,
+                                   replacements=args.replacements,**opts)
         if args.out:
             c = result['constraints']
             with args.out.open('x',encoding='utf8') as f:

@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import shutil
 
-from src.pcb.place import uid
+from src.project.geometry import uid
 from src.schematic.schematic_cli import READ_NETS, fix_no_connect, intersects
 
 ID = 'Unique ID'
@@ -29,6 +29,46 @@ def instances(rows):
             fields = dict(v.get('attrs') or {})
             fields.update({a['key']:a.get('value') for _,a in attrs})
             yield h,v,attrs,fields
+
+
+def pin_numbers(rows):
+    numbers = {v['parentId']:str(v['value']) for h,v in rows
+               if h['type']=='ATTR' and v.get('key')=='Pin Number'}
+    return {h['id']:numbers.get(h['id'],str(v.get('number',v.get('pinNumber',''))))
+            for h,v in rows if h['type']=='PIN'}
+
+
+def replace_instance(item, replacement, docs, schematic=False):
+    _,body,children,fields = item
+    attrs = dict(replacement['resolvedAttrs'])
+    mpn = replacement['resolvedMpn']
+    attrs.update({'Device':replacement['resolvedDeviceUuid'], 'Symbol':replacement['resolvedSymbolUuid'],
+                  'Footprint':replacement['resolvedFootprintUuid'], 'Manufacturer Part':mpn,
+                  'Supplier Part':replacement['resolvedLcsc'], 'Add into BOM':'yes', 'Convert to PCB':'yes'})
+    for key,default in [('Value',replacement['value']),('Name',mpn),('Supplier','LCSC'),
+                        ('Manufacturer',''),('Supplier Footprint',replacement['targetPackage'])]:
+        if not attrs.get(key):
+            attrs[key] = default
+    for key in (REF,ID,'Channel ID'):
+        attrs.pop(key,None)
+        if key in fields:
+            attrs[key] = fields[key]
+    for key in ('Device','Footprint','Symbol'):
+        field = key.lower()+'Uuid'
+        if field in body:
+            body[field] = attrs[key]
+    if schematic:
+        symbol = docs['SYMBOL',attrs['Symbol']]
+        parts = {v.get('partId') for h,v in symbol if h['type']=='PIN'}
+        if len(parts)!=1:
+            raise ValueError(f"{replacement['ref']} 需要单分部符号")
+        body['partId'] = parts.pop()
+    body['attrs'] = attrs
+    fields.clear()
+    fields.update(attrs)
+    children[:] = [(h,v) for h,v in children if v['key'] in attrs]
+    for _,v in children:
+        v['value'] = attrs[v['key']]
 
 
 def sync(item,ref,ident,channel=None):
@@ -185,7 +225,7 @@ def header(kind,title,**values):
             (dict(type='META',id='META'),dict(title=title,source='',**values))]
 
 
-def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False):
+def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replacements=None):
     chosen = {}
     used = set()
     identities = set()
@@ -209,6 +249,8 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False):
         if ident in identities:
             raise ValueError('裁剪原理图器件 Unique ID 重复 '+ref)
         identities.add(ident)
+        if replacements and ref in replacements:
+            replace_instance(chosen[ref],replacements[ref],docs,True)
         sync(chosen[ref],ref,ident)
     boxes = {r:bbox(docs,item) for r,item in chosen.items()}
     bodies,vertical = {},{}
@@ -244,6 +286,8 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False):
     for plan in draw.get('pages',[draw]):
         parts = {r:item for r,item in chosen.items() if r in plan['positions']}
         output.append(_emit_page(sch,plan,frame,parts,pcb,bodies,boxes,vertical))
+        for ref in parts.keys() & (replacements or {}).keys():
+            sync(parts[ref],ref,parts[ref][3][ID],pcb[ref][3]['Channel ID'])
     draw['spec']['modules'] = [m for plan in draw.get('pages',[draw]) for m in plan['spec']['modules']]
     return sch,output[0] if len(output)==1 else output,draw
 
@@ -301,7 +345,8 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
                     value=module['title'],fontSize=14,fontWeight=True,align='LEFT_BOTTOM',
                     color='#006e69',fillColor='#006e69',yAxisDirection='up')))
     for idx,(ref,(h,v,attrs,fields)) in enumerate(chosen.items(),2 if frame else 1):
-        sync(pcb[ref],ref,fields[ID],f'${number}I{idx}')
+        channel = f'${number}I{idx}'
+        sync(pcb[ref],ref,fields[ID],channel)
         x,y = draw['positions'][ref]
         sign = 1 if v.get('yAxisDirection')=='up' else -1
         v.update(x=x,y=sign*y,rotation=0,isMirror=False)
@@ -323,7 +368,27 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
     return page
 
 
-def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False,multi_sheet: bool = False):
+def _same_terminals(docs,item,replacement):
+    """Copied wires have fixed endpoints. Redraw if their electrical meaning changes."""
+    fields = item[3]
+    device = meta(docs.get(('DEVICE',fields.get('Device')),[]))
+    old = fields.get('Symbol') or (device.get('attributes') or {}).get('Symbol')
+
+    def terminals(symbol):
+        rows = docs.get(('SYMBOL',symbol),[])
+        numbers = pin_numbers(rows)
+        return {numbers[h['id']]:(v.get('x'),v.get('y') if v.get('yAxisDirection')=='up'
+                                   else -v.get('y',0),h['id'])
+                for h,v in rows if h['type']=='PIN'}
+
+    before = terminals(old)
+    after = terminals(replacement['resolvedSymbolUuid'])
+    mapping = replacement['pinMap']
+    return (before.keys()==mapping.keys() and set(mapping.values())==after.keys()
+            and all(before[n]==after[target] for n,target in mapping.items()))
+
+
+def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False,multi_sheet: bool = False,replacements=None):
     def valid(kind):
         return [r for (k,_),r in docs.items() if k==kind and meta(r) and
                 not any(h['type']=='DELETE_DOC' and v.get('isDelete') for h,v in r)]
@@ -359,7 +424,17 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
         for r,new in mapping.items():
             sync(pcb[r],new,lookup[new])
         result.update(mode='external',mapping=mapping,external=Path(external),schemas=schemas)
-    elif redraw or len(pcb)<info['componentCount']:
+        if replacements:
+            pcb = {mapping[r]:item for r,item in pcb.items()}
+            replacements = {mapping[r]:item for r,item in replacements.items()}
+            info = dict(info,modules=[dict(id='external',name='器件',refs=list(pcb))])
+            result.pop('external')
+            redraw = True
+    if replacements and not redraw:
+        redraw = any(not _same_terminals(docs,item,replacements[ref])
+                     for page,items in pages if meta(page).get('schematic')==selected
+                     for item in items if (ref:=item[3].get(REF)) in replacements)
+    if redraw or (not external and len(pcb)<info['componentCount']):
         groups = [g for g in info['modules'] if not g['id'].startswith('other')]
         rest = [r for g in info['modules'] if g['id'].startswith('other') for r in g['refs']]
         if rest:
@@ -384,11 +459,11 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
                     unmatched.append(r)
             if unmatched:
                 groups.append(dict(name='辅助电路',refs=unmatched))
-        sch,output,draw = prune(docs,groups,pcb,pages,paper,multi_sheet)
+        sch,output,draw = prune(docs,groups,pcb,pages,paper,multi_sheet,replacements)
         generated = [output] if draw['pageCount']==1 else output
         pages = [(page,list(instances(page))) for page in generated]
         result.update(mode='redrawn' if redraw else 'pruned',schemas=[sch],draw=draw)
-    else:
+    elif not external:
         pages = [p for p in pages if meta(p[0]).get('schematic')==selected]
         if not pages:
             raise ValueError('找不到原理图所属图页')
@@ -398,10 +473,25 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
                 raise ValueError('源原理图与 PCB 位号或 Unique ID 不一致 '+ref)
             if lookup[ref] and not item[3].get(ID):
                 sync(item,ref,lookup[ref])
+        if replacements:
+            for page,items in pages:
+                removed = set()
+                for item in items:
+                    ref = item[3].get(REF)
+                    if ref not in replacements:
+                        continue
+                    old = {h['id'] for h,v in item[2]}
+                    replace_instance(item,replacements[ref],docs,True)
+                    removed.update(old-{h['id'] for h,v in item[2]})
+                    ident = pcb[ref][3].get(ID) or uid()
+                    channel = pcb[ref][3].get('Channel ID') or item[3].get('Channel ID')
+                    sync(item,ref,ident,channel)
+                    sync(pcb[ref],ref,ident,channel)
+                page[:] = [(h,v) for h,v in page if h['type']!='ATTR' or h['id'] not in removed]
         result.update(mode='copied')
     for page,items in pages:
         result['pages'].append(page)
-        if not external:
+        if 'external' not in result:
             result['files'].append([*libraries(docs,[i[3] for i in items],page),page])
     return result
 
@@ -432,8 +522,7 @@ def _label_page(docs,page,plan,pins,seen):
         device = meta(docs.get(('DEVICE',fields.get('Device')),[]))
         symbol = fields.get('Symbol') or (device.get('attributes') or {}).get('Symbol')
         rows = docs.get(('SYMBOL',symbol),[])
-        numbers = {v['parentId']:str(v['value']) for head,v in rows
-                   if head['type']=='ATTR' and v.get('key')=='Pin Number'}
+        numbers = pin_numbers(rows)
         x,y = positions[ref]
         l,b,w,height = modules[ref]
         for head,v in rows:
@@ -558,15 +647,26 @@ def verify(client,project,sch,pins,activate):
         ident = page[0][1]['uuid']
         activate(client,project,ident)
         last = i == len(sch['pages']) - 1
+        checked = False
         if multi and last:
             passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
             count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
-        for ref,nets in client.run(READ_NETS).items():
+            checked = True
+        try:
+            read_nets = client.run(READ_NETS)
+        except ValueError:
+            if not last or checked:
+                raise
+            passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
+            count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
+            checked = True
+            read_nets = client.run(READ_NETS)
+        for ref,nets in read_nets.items():
             merged = actual.setdefault(ref,{})
             for pin,net in nets.items():
                 if merged.setdefault(pin,net)!=net:
                     raise ValueError(f'跨图页网表冲突 {ref}.{pin}')
-        if not multi and last:
+        if last and not checked:
             passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
             count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
         client.close()

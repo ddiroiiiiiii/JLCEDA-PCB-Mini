@@ -3,7 +3,7 @@ from shapely.geometry import LineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
 from shapely.ops import unary_union
 from src.project.outline import MM, parse_path
-from src.pcb.place import compact, uid
+from src.project.geometry import compact, uid
 
 # POURED uses tenths of the numeric coordinates used in POUR paths.
 UNIT = 10*MM

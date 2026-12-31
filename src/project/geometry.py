@@ -1,12 +1,26 @@
 """Rectangular local placement envelopes, relative to the footprint origin (mm, y down)."""
+import json
 import math
 from contextvars import ContextVar
 from copy import deepcopy
+from uuid import uuid4
 from src.project.inspect import fingerprint
 
 # infer_constraints reads geometry internally. Limit its override to the current call.
 inference_replacements = ContextVar('inference_replacements', default=None)
 from src.project.inspect import MM, load_project, inspect_docs
+
+
+def mil(mm):
+    return round(mm / .0254, 5)
+
+
+def compact(data):
+    return json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+
+
+def uid():
+    return uuid4().hex[:16]
 
 
 def finite(value, label):
@@ -149,6 +163,9 @@ def footprint(rows):
 
 def replacement_info(parts):
     changed = {r: (p['package'], p['geometry']) for r,p in parts.items() if p.get('replaced')}
+    for r in changed:
+        if parts[r].get('resolvedPins'):
+            changed[r] += (parts[r]['pinNets'],)
     return dict(replacedRefs=sorted(changed), replacementsId=fingerprint(changed)) if changed else {}
 
 
@@ -188,7 +205,19 @@ def project_geometry(path, kept_refs=None, replacements=None, *, selection=None)
         for ref in approved.keys() & parts.keys():
             item = approved[ref]
             g = deepcopy(item['targetGeometry'])
-            if not {p['pin'] for p in parts[ref]['geometry']['pads']} <= {p['pin'] for p in g['pads']}:
+            old = {p['pin'] for p in parts[ref]['geometry']['pads']}
+            new = {p['pin'] for p in g['pads']}
+            if item.get('resolved') is True:
+                mapping = item['pinMap']
+                nets = parts[ref]['pinNets']
+                if (mapping.keys()!=old or not nets.keys()<=old or
+                        len(set(mapping.values()))!=len(old) or not set(mapping.values())<=new):
+                    raise ValueError(f'{ref} pinMap 与源板或新封装不匹配')
+                remapped = dict.fromkeys(sorted(new),'')
+                remapped.update({mapping[n]:net for n,net in nets.items()})
+                parts[ref].update(pinNets=remapped, resolvedPins=True, footprint=item['resolvedFootprintUuid'],
+                                  lcsc=item['resolvedLcsc'], mpn=item['resolvedMpn'])
+            elif not old <= new:
                 raise ValueError(f'{ref} 替换丢失引脚')
             parts[ref] = dict(parts[ref], geometry=g, package=item['targetPackage'], replaced=True)
     return report['boardMm'],parts,report['sourceId'],report['boardUuid']

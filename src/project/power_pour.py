@@ -4,7 +4,7 @@ import re
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from src.pcb.place import mil
+from src.project.geometry import mil
 from src.project.geometry import finite
 from src.project.inspect import power
 from src.project.layers import runs

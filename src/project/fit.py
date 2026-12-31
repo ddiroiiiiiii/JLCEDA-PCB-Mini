@@ -3,10 +3,11 @@ import argparse
 import json
 from math import ceil, floor, hypot
 from pathlib import Path
+import re
 from zipfile import BadZipFile
 
 from src.project.geometry import finite, replacement_info, project_geometry, rotate, transform
-from src.project.inspect import board_source
+from src.project.inspect import board_source, power
 from src.project.outline import contains, effective
 from src.project.optimize import hpwl, improve, pin_offsets
 
@@ -379,6 +380,151 @@ def pack(parts,c,mode,align=False):
     return poses
 
 
+def source_compact(parts, c):
+    """Preserve the source board's functional topology while compacting into the target size."""
+    poses = dict(c['fixed'])
+    occupied = list(c['keepouts'])
+    for ref, pose in poses.items():
+        occupied.append(transform(parts[ref]['geometry']['box'], *pose))
+    width, height = c['size']
+    gap, edge, grid = c['gap'], c['edge'], c['grid']
+    from functools import lru_cache
+
+    @lru_cache(maxsize=8192)
+    def fits(rect):
+        return inside(rect, c)
+
+    src_boxes = {r: transform(p['geometry']['box'], *p['posMm'], p['rotation']) for r, p in parts.items()}
+    min_x = min(b[0] for b in src_boxes.values())
+    max_x = max(b[2] for b in src_boxes.values())
+    min_y = min(b[1] for b in src_boxes.values())
+    max_y = max(b[3] for b in src_boxes.values())
+    span_x = max(1e-6, max_x - min_x)
+    span_y = max(1e-6, max_y - min_y)
+    avail_w = max(1e-6, width - 2 * edge)
+    avail_h = max(1e-6, height - 2 * edge)
+    kx = min(1.0, avail_w / span_x)
+    ky = min(1.0, avail_h / span_y)
+
+    def scaled_center(r):
+        sx, sy = parts[r]['posMm']
+        tx = edge + (sx - min_x) / span_x * avail_w if max_x > min_x + EPS else width / 2
+        ty = edge + (sy - min_y) / span_y * avail_h if max_y > min_y + EPS else height / 2
+        return tx, ty
+
+    # Identify host ICs for 2-pin passives/inductors/crystals so satellites stay beside their source pins.
+    ics = {r for r, p in parts.items() if p.get('pinCount', len(p['geometry']['pads'])) >= 3}
+    by_net = {}
+    for ic in ics:
+        for net in set((parts[ic].get('pinNets') or {}).values()):
+            if net and not re.fullmatch(r'[ADP]?GND|VSS[AD]?', net, re.I):
+                by_net.setdefault(net, []).append(ic)
+    host = {}
+    for r, p in parts.items():
+        if r in ics or r in poses:
+            continue
+        sx, sy = p['posMm']
+        candidates_ic = []
+        for net in set((p.get('pinNets') or {}).values()):
+            if not net or net not in by_net:
+                continue
+            is_pwr = 1 if power(net) else 0
+            for ic in by_net[net]:
+                hx, hy = parts[ic]['posMm']
+                d = hypot(sx - hx, sy - hy)
+                if d <= 14.0:
+                    ic_rank = 0 if (parts[ic].get('isMcu') or parts[ic].get('module') == 'power_regulator' or parts[ic].get('pinCount', len(parts[ic]['geometry']['pads'])) >= 6) else 1
+                    candidates_ic.append((is_pwr, ic_rank, round(d, 6), ic, sx - hx, sy - hy))
+        if candidates_ic:
+            candidates_ic.sort()
+            _, _, d, ic, dx, dy = candidates_ic[0]
+            host[r] = (ic, dx, dy, d)
+
+    def order(r):
+        l, t, u, b = parts[r]['geometry']['box']
+        area = (u - l) * (b - t)
+        if r in ics:
+            return (0, -area, r)
+        if r in host:
+            return (1, host[r][3], -area, r)
+        return (2, -area, r)
+
+    rules = c.get('proximity', ())
+    corners = {tuple(pt) for ring in (c.get('profile') or {}).get('rings', []) for pt in ring}
+    if 'mechanical' in c:
+        corners = set()
+
+    for r in placement_order(parts.keys() - poses.keys(), rules, order, poses):
+        g = parts[r]['geometry']
+        active = list(active_rules(parts, r, rules, poses))
+        if r in host and host[r][0] in poses:
+            ic, dx, dy, _ = host[r]
+            hx, hy, ha = poses[ic]
+            delta_rot = (ha - parts[ic]['rotation']) % 360
+            rdx, rdy = rotate((dx, dy), delta_rot)
+            scale = min(1.0, max(0.85, (kx + ky) / 2))
+            tx, ty = hx + rdx * scale, hy + rdy * scale
+        else:
+            tx, ty = scaled_center(r)
+
+        orig_rot = parts[r]['rotation'] % 360
+        rots = sorted(c['rotations'], key=lambda a: (a % 360 != orig_rot, abs(((a - orig_rot + 180) % 360) - 180)))
+        best = None
+        for a in rots:
+            rot_pen = 0.0 if a % 360 == orig_rot else 1.2
+            l, t, u, b = transform(g['box'], 0, 0, a)
+            left, top, right, bottom = transform(g['padBox'], 0, 0, a) if r in c['overhang'] else (l, t, u, b)
+            x0, x1 = edge - left, width - edge - right
+            y0, y1 = edge - top, height - edge - bottom
+            centers = []
+            for rule, pin, (px, py) in active:
+                dxp, dyp = datum(parts, r, pin, (0, 0, a))
+                cx, cy = px - dxp, py - dyp
+                limit = rule['maxDistanceMm']
+                x0, x1 = max(x0, cx - limit), min(x1, cx + limit)
+                y0, y1 = max(y0, cy - limit), min(y1, cy + limit)
+                centers.append((rule, (cx, cy)))
+            if x0 > x1 + 2 * EPS or y0 > y1 + 2 * EPS:
+                continue
+            ct_x = min(max(tx, x0), x1)
+            ct_y = min(max(ty, y0), y1)
+            xe = [ct_x] + [v for q in occupied for v in (q[2] + gap - l, q[0] - gap - u)]
+            ye = [ct_y] + [v for q in occupied for v in (q[3] + gap - t, q[1] - gap - b)]
+            if corners:
+                xe.extend(v for x, _ in corners for v in (x + edge - left, x - edge - right))
+                ye.extend(v for _, y in corners for v in (y + edge - top, y - edge - bottom))
+            if active:
+                xe.extend(pt[0] for _, pt in centers)
+                ye.extend(pt[1] for _, pt in centers)
+            xs = sorted(anchors(x0, x1, xe, grid), key=lambda v: (round(abs(v - ct_x), 7), v))
+            ys = sorted(anchors(y0, y1, ye, grid), key=lambda v: (round(abs(v - ct_y), 7), v))
+            for y in ys:
+                if best and abs(y - ty) + rot_pen > best[0][0] + EPS:
+                    break
+                spans = [(q[0], q[2]) for q in occupied if y + b - q[1] + gap > EPS and q[3] - (y + t) + gap > EPS]
+                for x in xs:
+                    cost = hypot(x - tx, y - ty) + rot_pen
+                    key = (round(cost, 7), y, x)
+                    if best and key >= best[0]:
+                        if abs(x - tx) + rot_pen > best[0][0] + EPS:
+                            break
+                        continue
+                    if any(x + u - lo + gap > EPS and hi - (x + l) + gap > EPS for lo, hi in spans):
+                        continue
+                    rect = x + l, y + t, x + u, y + b
+                    if c.get('profile') and not fits((x + left, y + top, x + right, y + bottom)):
+                        continue
+                    if active and any(distance(rule, (x, y), pt) > rule['maxDistanceMm'] + EPS for rule, pt in centers):
+                        continue
+                    best = (key, (x, y, a), rect)
+            if best and best[0][0] <= 0.25:
+                break
+        if best:
+            poses[r] = best[1]
+            occupied.append(best[2])
+    return poses
+
+
 def fit_project(path, config, shrink=None, check_only=False, replacements=None):
     if not isinstance(config,dict):
         raise ValueError('约束应为 JSON 对象')
@@ -402,6 +548,7 @@ def fit_project(path, config, shrink=None, check_only=False, replacements=None):
     trials = [('original',original)]
     if not check_only:
         trials.extend((name,pack(parts,c,i)) for i,name in enumerate(('rows','columns','longest')))
+        trials.append(('sourceCompact',source_compact(parts,c)))
         if any(p.get('module')=='headers_connectors' and r not in c['fixed']
                for r,p in parts.items()):
             trials.extend((name,pack(parts,c,i,'horizontal')) for i,name in enumerate(('alignedAcross','alignedAcrossColumns')))
@@ -502,9 +649,22 @@ def main(argv=None):
     parser.add_argument('--check-only',action='store_true')
     parser.add_argument('--out',type=Path)
     parser.add_argument('--replacements',type=Path)
+    parser.add_argument('--corner-radius',type=float,help='板框圆角半径（mm，如 2.0）')
+    parser.add_argument('--mounting-holes',choices=('M1.6','M2'),help='四角固定孔规格（如 M2）')
+    parser.add_argument('--default-mechanical',action='store_true',help='默认启用 R2.0 圆角与四角 M2 固定孔')
     args = parser.parse_args(argv)
     try:
         config = json.loads(args.constraints.read_text('utf-8-sig')) if args.constraints else {}
+        if args.default_mechanical or args.corner_radius is not None or args.mounting_holes is not None:
+            mech = dict(config.get('mechanical') or {})
+            if args.default_mechanical:
+                mech.setdefault('cornerRadiusMm',2.0)
+                mech.setdefault('screw','M2')
+            if args.corner_radius is not None:
+                mech['cornerRadiusMm'] = args.corner_radius
+            if args.mounting_holes is not None:
+                mech['screw'] = args.mounting_holes
+            config['mechanical'] = mech
         shrink = json.loads(args.plan.read_text('utf-8-sig')) if args.plan else None
         report = fit_project(board_source(args.path,args.board),config,shrink,args.check_only,args.replacements)
         if args.out:

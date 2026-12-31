@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from test_build import row
 from test_project_fit import synthetic
-from src.pcb.place import mil
+from src.project.geometry import mil
 from src.project.build import build_project, documents, extract_routing_profile, silk
 from src.project.fit import fit_project
 from src.project.inspect import inspect_project

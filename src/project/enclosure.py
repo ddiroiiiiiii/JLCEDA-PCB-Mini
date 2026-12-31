@@ -11,11 +11,89 @@ from zipfile import ZipFile, BadZipFile
 from src.pcb.manufacture import MODEL_LAYERS, download, pcb_session
 from src.project.geometry import finite, project_geometry, transform
 from src.project.inspect import board_source
-from src.space.enclosure import load_obj, _facets, _check
 
 SIDES = ('left','right','top','bottom')
 LO,HI = 'zMinFromPcbTop','zMaxFromPcbTop'
 EPS = 1e-4
+
+
+def _obj_text(path):
+    path = Path(path)
+    if path.suffix.lower() == '.zip':
+        with ZipFile(path) as archive:
+            names = [n for n in archive.namelist() if n.lower().endswith('.obj')]
+            if not names:
+                raise ValueError('ZIP 中没有 OBJ 文件')
+            return archive.read(names[0]).decode('utf-8', 'replace')
+    return path.read_text(encoding='utf-8', errors='replace')
+
+
+def load_obj(path: Path):
+    """Read an OBJ (or an OBJ-containing ZIP) into a small, JSON-friendly model."""
+    vertices, faces, objects = [], [], []
+    current = ''
+    material = ''
+    for line in _obj_text(path).splitlines():
+        fields = line.strip().split()
+        if not fields:
+            continue
+        if fields[0] in ('o', 'g'):
+            current = fields[1] if len(fields) > 1 else ''
+        elif fields[0] == 'usemtl':
+            material = ' '.join(fields[1:])
+        elif fields[0] == 'v' and len(fields) >= 4:
+            vertices.append((float(fields[1]), -float(fields[2]), float(fields[3])))
+        elif fields[0] == 'f' and len(fields) >= 4:
+            raw = []
+            for token in fields[1:]:
+                try:
+                    index = int(token.split('/', 1)[0])
+                except ValueError:
+                    continue
+                index = index - 1 if index > 0 else len(vertices) + index
+                if 0 <= index < len(vertices):
+                    raw.append(index)
+            for i in range(1, len(raw) - 1):
+                faces.append({'vertices': (raw[0], raw[i], raw[i + 1]),
+                              'object': current, 'material': material})
+                objects.append(current)
+    if not vertices:
+        raise ValueError('OBJ 没有顶点')
+    xs, ys, zs = zip(*vertices)
+    return {'vertices': vertices, 'faces': faces, 'objects': objects,
+            'vertexCount': len(vertices),
+            'bounds': {'x': [min(xs), max(xs)], 'y': [min(ys), max(ys)],
+                       'z': [min(zs), max(zs)]},
+            'xRange': [min(xs), max(xs)], 'yRange': [min(ys), max(ys)],
+            'zRange': [min(zs), max(zs)]}
+
+
+def _check(name, passed, value=None, detail=None):
+    item = {'name': name, 'pass': bool(passed)}
+    if value is not None:
+        item['value'] = value
+    if detail:
+        item['detail'] = detail
+    return item
+
+
+def _facets(box):
+    # 循环选轴保持右手系，负方向面反转绕序。
+    for axis in range(3):
+        u, v = (axis + 1) % 3, (axis + 2) % 3
+        for sign in (-1, 1):
+            normal = [0, 0, 0]
+            normal[axis] = sign
+            corners = []
+            for a, b in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                point = list(box[:3])
+                point[axis] = box[axis + (3 if sign > 0 else 0)]
+                point[u], point[v] = box[u + 3 * a], box[v + 3 * b]
+                corners.append(' '.join(f'{n:.12g}' for n in point))
+            if sign < 0:
+                corners.reverse()
+            for i in (1, 2):
+                yield ' '.join(map(str, normal)), (corners[0], corners[i], corners[i + 1])
 
 
 def _thickness(path,uid):
