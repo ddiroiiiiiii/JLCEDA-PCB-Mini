@@ -120,3 +120,21 @@ class DiffPairPolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 wiring.resolve([],{'USB_D+','USB_D-'},{'USB_D+':10,'USB_D-':10},
                                dict(pairs=[dict(positive='USB_D+',negative='USB_D-',gapMil=6.0,minParallelRatio=bad,reason='test')]))
+
+    def test_rule_unit_mm_values_are_still_internal_mil(self):
+        from src.project import wiring
+        rows = [
+            ({'type': 'RULE'}, {
+                'ruleState': 'DEFAULT',
+                'ruleContext': {
+                    'unit': 'mm',
+                    'track': {'isOpen': True, 'content': [{'layerId': 1, 'stroMin': 5, 'stroDef': 10, 'stroMax': 100}]},
+                    'spacing': {'isOpen': True, 'content': [{'layerId': 1, 'spacMin': 6, 'spacDef': 6}]},
+                    'differPairLenTolerMax': 10,
+                },
+            })
+        ]
+        d = wiring.defaults(rows)
+        self.assertEqual(d['track'], 10)
+        self.assertEqual(d['spacing'], 6)
+        self.assertEqual(d['skew'], 10)

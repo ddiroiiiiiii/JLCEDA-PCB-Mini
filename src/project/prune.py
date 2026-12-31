@@ -31,28 +31,36 @@ def normalize(parts):
 
 
 def layout(report, mapping):
-    modules = []
+    base_modules = []
     for group in report['modules']:
         refs = [mapping[r] for r in group['refs'] if r in mapping]
         if refs:
-            modules.append(dict(name=group['name'],refs=refs))
-    # Keep all boxes above the title block. Each zone gets at least one grid cell.
-    cols = min(4, math.ceil(math.sqrt(len(modules))))
-    rows = math.ceil(len(modules)/cols)
-    w,h = 1100//cols,510//rows
-    for i, mod in enumerate(modules):
-        x,y = 30+i%cols*w,215+i//cols*h
-        refs = mod.pop('refs')
-        nx = min(len(refs),max(1,math.ceil(math.sqrt(len(refs)*w/max(1,h-40)))))
-        ny = math.ceil(len(refs)/nx)
-        if w/nx<25 or (h-40)/ny<20:
-            raise ValueError('单页 A4 分区过密，请减少器件或模块')
-        mod['box'] = [x,y,w-5,h-5]
-        mod['parts'] = {r:[5*round((x+(j%nx+.5)*(w-5)/nx)/5),
-                           5*round((y+12+(j//nx+.5)*(h-55)/ny)/5)] for j,r in enumerate(refs)}
-    spec = dict(title=report['title'],subtitle='PCB MINI',modules=modules)
-    plan(spec,mapping.values(),'A4')
-    return spec
+            base_modules.append((group['name'], refs))
+    # Keep all boxes above the title block. Try A4 first (identical to legacy), then A3/A2 for large boards.
+    for paper, max_cols, span_w, span_h in (('A4', 4, 1100, 510), ('A3', 5, 1580, 850), ('A2', 6, 2260, 1340)):
+        cols = min(max_cols, math.ceil(math.sqrt(len(base_modules))))
+        rows = math.ceil(len(base_modules)/cols)
+        w, h = span_w//cols, span_h//rows
+        modules = []
+        dense = False
+        for i, (name, refs) in enumerate(base_modules):
+            x, y = 30+i%cols*w, 215+i//cols*h
+            nx = min(len(refs), max(1, math.ceil(math.sqrt(len(refs)*w/max(1, h-40)))))
+            ny = math.ceil(len(refs)/nx)
+            if w-5 < 100 or h-5 < 80 or w/nx < 25 or (h-40)/ny < 20:
+                dense = True
+                break
+            parts = {r: [5*round((x+(j%nx+.5)*(w-5)/nx)/5),
+                         5*round((y+12+(j//nx+.5)*(h-55)/ny)/5)] for j, r in enumerate(refs)}
+            modules.append(dict(name=name, box=[x, y, w-5, h-5], parts=parts))
+        if not dense:
+            spec = dict(title=report['title'], subtitle='PCB MINI', modules=modules)
+            try:
+                plan(spec, mapping.values(), paper)
+                return spec
+            except ValueError:
+                continue
+    raise ValueError('单页 A4/A3/A2 分区过密，请减少器件或模块')
 
 
 def usb_links(parts,remaining):

@@ -25,7 +25,11 @@ def options(data, allowed, name):
 
 
 def config_check(config):
-    options(config,{'prune','infer','constraints','routing','checkOnly','board'},'config')
+    options(config,{'prune','infer','constraints','routing','checkOnly','board','replacements'},'config')
+    if 'replacements' in config:
+        value = config['replacements']
+        if not isinstance(value,str) or not Path(value).is_file():
+            raise ValueError('replacements 必须为存在的文件路径')
     inference = infer_options(config.get('infer',False))
     if 'board' in config and (not isinstance(config['board'],str) or not config['board'].strip()):
         raise ValueError('board 必须是非空 PCB 名称或 UUID')
@@ -85,6 +89,12 @@ def pipeline(path,out,config):
                        boardUuid=report['boardUuid'],boardName=report['boardName'])
         path = board_source(path.path,report['boardUuid'])
         stages[phase] = 'passed'
+        from src.project.geometry import inference_replacements
+        replacements = None
+        if 'replacements' in config:
+            from src.parts.shrink import load_replacements
+            replacements = load_replacements(config['replacements'], expected_source_id=report['sourceId'],
+                                             expected_board_uuid=report['boardUuid'])
         shrink = None
         c = config.get('constraints',{})
         if 'prune' in config:
@@ -102,14 +112,18 @@ def pipeline(path,out,config):
             stages[phase] = 'passed'
         if inference is not None:
             phase = 'infer'
-            inferred = infer_constraints(path,shrink=shrink,edge=c.get('edge',0.2),**inference)
+            token = inference_replacements.set(replacements)
+            try:
+                inferred = infer_constraints(path,shrink=shrink,edge=c.get('edge',0.2),**inference)
+            finally:
+                inference_replacements.reset(token)
             check_source(inferred)
             write('inferred.json',inferred)
             summary['warnings'].extend(inferred['warnings'])
             c = merge_constraints(inferred['constraints'],c)
             stages[phase] = 'passed'
         phase = 'fit'
-        layout = fit_project(path,c,shrink,config.get('checkOnly',False))
+        layout = fit_project(path,c,shrink,config.get('checkOnly',False),replacements)
         check_source(layout)
         write('layout.json',layout)
         summary['warnings'].extend(layout['warnings'])
@@ -124,7 +138,7 @@ def pipeline(path,out,config):
             if 'routing' in config:
                 phase = 'traces'
                 r = config['routing']
-                args = dict(config=r.get('rules',{}),selected=r.get('nets'),
+                args = dict(replacements=replacements,config=r.get('rules',{}),selected=r.get('nets'),
                             attempts=r.get('attempts',1),repairs=r.get('repairs',0))
                 if r.get('compare',False):
                     traces = compare_candidates(path,layout,**args)
@@ -134,7 +148,7 @@ def pipeline(path,out,config):
                 summary['candidate'] = traces['candidate']
                 stages[phase] = 'generated'
                 phase = 'audit'
-                audit = audit_traces(path,layout,traces)
+                audit = audit_traces(path,layout,traces,replacements=replacements)
                 write('audit.json',audit)
                 summary.update({k:audit[k] for k in ('missingLinks','unrouted','omitted','viaCount',
                                 'lengthMm','priorityFailures','limitFailures','violationNets')})
@@ -148,7 +162,7 @@ def pipeline(path,out,config):
                 summary['warnings'].append('未配置 routing，仅检查二维布局')
                 summary['candidate'] = 0
             phase = 'preview'
-            svg = render(path,layout,traces)
+            svg = render(path,layout,traces,replacements=replacements)
             ElementTree.fromstring(svg)
             write('preview.svg',svg)
             stages[phase] = 'passed'
@@ -167,9 +181,14 @@ def main(argv=None):
     parser.add_argument('--board',help='目标 PCB 名称或 UUID')
     parser.add_argument('--config',type=Path,help='流程配置 JSON，省略时只执行读板、布局与预览')
     parser.add_argument('--out',type=Path,required=True,help='尚不存在的目录')
+    parser.add_argument('--replacements')
     args = parser.parse_args(argv)
     try:
         config = json.loads(args.config.read_text('utf-8-sig')) if args.config else {}
+        if args.replacements is not None:
+            if not isinstance(config,dict) or 'replacements' in config:
+                parser.error('请仅指定一次替换清单')
+            config['replacements'] = args.replacements
         if args.board is not None:
             if not isinstance(config,dict) or 'board' in config:
                 parser.error('请只在 --board 或配置 board 中指定一次目标板')

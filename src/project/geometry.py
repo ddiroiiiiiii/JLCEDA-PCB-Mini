@@ -1,5 +1,11 @@
 """Rectangular local placement envelopes, relative to the footprint origin (mm, y down)."""
 import math
+from contextvars import ContextVar
+from copy import deepcopy
+from src.project.inspect import fingerprint
+
+# infer_constraints reads geometry internally. Limit its override to the current call.
+inference_replacements = ContextVar('inference_replacements', default=None)
 from src.project.inspect import MM, load_project, inspect_docs
 
 
@@ -141,7 +147,16 @@ def footprint(rows):
     return result
 
 
-def project_geometry(path, selection=None):
+def replacement_info(parts):
+    changed = {r: (p['package'], p['geometry']) for r,p in parts.items() if p.get('replaced')}
+    return dict(replacedRefs=sorted(changed), replacementsId=fingerprint(changed)) if changed else {}
+
+
+def project_geometry(path, kept_refs=None, replacements=None, *, selection=None):
+    if kept_refs is not None:
+        selection = kept_refs
+    if replacements is None:
+        replacements = inference_replacements.get()
     title, docs = load_project(path)
     report = inspect_docs(title,docs)
     if not report['hasPcb'] or not report['boardMm']:
@@ -163,6 +178,19 @@ def project_geometry(path, selection=None):
             p['geometry'] = cache[fp]
         except (KeyError,ValueError,TypeError) as exc:
             raise ValueError(f'{ref} 封装 {fp} 解析失败：{exc}') from exc
+    if replacements is not None:
+        from src.parts.shrink import load_replacements
+        approved = load_replacements(replacements, expected_source_id=report['sourceId'],
+                                     expected_board_uuid=report['boardUuid'])
+        unknown = approved.keys() - {p['ref'] for p in report['components']}
+        if unknown:
+            raise ValueError(f'替换清单包含未知位号 {sorted(unknown)}')
+        for ref in approved.keys() & parts.keys():
+            item = approved[ref]
+            g = deepcopy(item['targetGeometry'])
+            if not {p['pin'] for p in parts[ref]['geometry']['pads']} <= {p['pin'] for p in g['pads']}:
+                raise ValueError(f'{ref} 替换丢失引脚')
+            parts[ref] = dict(parts[ref], geometry=g, package=item['targetPackage'], replaced=True)
     return report['boardMm'],parts,report['sourceId'],report['boardUuid']
 
 

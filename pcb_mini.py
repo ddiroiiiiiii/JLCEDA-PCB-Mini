@@ -9,16 +9,18 @@ if __name__ == "__main__":
   pipeline    一次运行离线流程并生成结果目录
   sweep       扫描候选板框尺寸，比较布局和试布可行性
   inspect     读取器件、板框、模块与引脚网络
+  shrink-parts   可用 --plan 仅分析保留器件的封装缩小候选与保护条件
   compare-parts  根据本地候选表比较封装尺寸与规格
   native-usb  按明确的引脚映射移除桥接芯片并复核 USB 通道
   prune       按功能裁剪，输出 BOM、网络、原理图分区和计划
   infer       从源板推导探出器件、接口锚点和关键阻容邻近约束
   fit         检查矩形布局约束，生成与比较候选布局
-  traces      规划或复验单层、双层正交布线草案
+  traces      规划或复验1/2/4/6 层正交布线草案
   preview     将布局、分层布线和连接缺口绘制为 SVG
+  ui          启动本地可视化缩板选型工作台（浏览器交互界面）
 
 嘉立创专业版
-  build       生成原理图与 PCB 工程，可选实机布线、铺铜与 DRC
+  build       生成原理图与 PCB 工程，可用 --add-layers 或 --target-layers 升层，可选实机布线、铺铜与 DRC
   parts       按 LCSC 编号或 BOM 选料
   schematic   按网络和分区生成原理图
   export      导出或审计生产包
@@ -43,6 +45,9 @@ DF-Pill 示例与兼容入口
     elif sys.argv[1:2]==["pipeline"]:
         from src.project.pipeline import main
         sys.exit(main(sys.argv[2:]))
+    elif sys.argv[1:2]==["shrink-parts"]:
+        from src.parts.shrink import main
+        sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["compare-parts"]:
         from src.parts.compare import main
         sys.exit(main(sys.argv[2:]))
@@ -53,6 +58,9 @@ DF-Pill 示例与兼容入口
     elif sys.argv[1:2]==["preview"]:
         from src.views.preview import main
         main(sys.argv[2:])
+    elif sys.argv[1:2]==["ui"]:
+        from src.views.ui_server import main
+        sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["traces"]:
         from src.project.traces import main
         sys.exit(main(sys.argv[2:]))

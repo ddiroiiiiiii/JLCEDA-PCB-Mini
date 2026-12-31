@@ -11,7 +11,7 @@ import zipfile
 
 from src.parts.lcsc import Editor, empty_project, check_sources
 
-PAPER = {"A4":(1170,825), "A3":(1655,1170)}
+PAPER = {"A4":(1170,825), "A3":(1655,1170), "A2":(2340,1655)}
 
 
 def intersects(a,b):

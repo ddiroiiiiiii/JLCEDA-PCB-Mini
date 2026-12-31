@@ -140,10 +140,15 @@ def main(argv=None):
         parser.add_argument(flag,nargs=3,metavar=('MIN','MAX','STEP'))
     parser.add_argument('--first',action='store_true',help='按面积递增，首次满足所选检查后停止')
     parser.add_argument('--max-cases',type=int,default=100,help='本次扫描预算，默认最多 100 组')
+    parser.add_argument('--replacements')
     args = parser.parse_args(argv)
     try:
         dims = sizes(args.size,args.width,args.height,args.max_cases)
         config = json.loads(args.config.read_text('utf-8-sig')) if args.config else {}
+        if args.replacements is not None:
+            if not isinstance(config,dict) or 'replacements' in config:
+                parser.error('请仅指定一次替换清单')
+            config['replacements'] = args.replacements
         if args.board is not None:
             if not isinstance(config,dict) or 'board' in config:
                 parser.error('请仅指定一次目标板')

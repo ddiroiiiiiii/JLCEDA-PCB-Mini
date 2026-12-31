@@ -5,7 +5,7 @@ from math import ceil, floor, hypot
 from pathlib import Path
 from zipfile import BadZipFile
 
-from src.project.geometry import finite, project_geometry, rotate, transform
+from src.project.geometry import finite, replacement_info, project_geometry, rotate, transform
 from src.project.inspect import board_source
 from src.project.outline import contains, effective
 from src.project.optimize import hpwl, improve, pin_offsets
@@ -379,14 +379,14 @@ def pack(parts,c,mode,align=False):
     return poses
 
 
-def fit_project(path, config, shrink=None, check_only=False):
+def fit_project(path, config, shrink=None, check_only=False, replacements=None):
     if not isinstance(config,dict):
         raise ValueError('约束应为 JSON 对象')
     if shrink is not None and (not isinstance(shrink,dict) or not isinstance(shrink.get('keptRefs'),list)):
         raise ValueError('裁剪计划缺少 keptRefs 数组')
     selected = None if shrink is None else shrink['keptRefs']
     path = board_source(path,shrink.get('boardUuid') if shrink else None)
-    board,parts,source_id,board_uid = project_geometry(path,selected)
+    board,parts,source_id,board_uid = project_geometry(path,selected,replacements)
     if shrink and shrink.get('sourceId')!=source_id:
         raise ValueError('裁剪计划来源不匹配，请用当前工程重新执行 prune')
     if shrink and shrink.get('originalBoardMm') != board:
@@ -489,7 +489,7 @@ def fit_project(path, config, shrink=None, check_only=False):
         # Save only absolute inputs under fixed. A reader recomputes relative
         # poses independently and validates the candidate against them.
         recorded['fixed'] = {r:v for r,v in c['fixed'].items() if r not in c['anchors']}
-    return dict(sourceId=source_id,boardUuid=board_uid,outlineMode=target,warnings=warnings,keptRefs=sorted(parts),sizeMm=c['size'],componentCount=len(parts),constraints=recorded,
+    return dict(**replacement_info(parts),sourceId=source_id,boardUuid=board_uid,outlineMode=target,warnings=warnings,keptRefs=sorted(parts),sizeMm=c['size'],componentCount=len(parts),constraints=recorded,
                 feasible=not candidates[0]['issues'],candidates=candidates)
 
 
@@ -501,11 +501,12 @@ def main(argv=None):
     parser.add_argument('--plan',type=Path)
     parser.add_argument('--check-only',action='store_true')
     parser.add_argument('--out',type=Path)
+    parser.add_argument('--replacements',type=Path)
     args = parser.parse_args(argv)
     try:
         config = json.loads(args.constraints.read_text('utf-8-sig')) if args.constraints else {}
         shrink = json.loads(args.plan.read_text('utf-8-sig')) if args.plan else None
-        report = fit_project(board_source(args.path,args.board),config,shrink,args.check_only)
+        report = fit_project(board_source(args.path,args.board),config,shrink,args.check_only,args.replacements)
         if args.out:
             with args.out.open('x',encoding='utf8') as f:
                 json.dump(report,f,ensure_ascii=False,indent=2,allow_nan=False)

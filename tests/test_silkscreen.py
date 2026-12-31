@@ -60,8 +60,9 @@ class SilkTest(unittest.TestCase):
         self.assertEqual(arrange(group,wide)['paper'],'A3')
         with self.assertRaises(ValueError):
             arrange(group,wide,'A4')
+        self.assertEqual(arrange(group,{'U1':[0,0,2500,40]})['paper'],'A1')
         with self.assertRaises(ValueError):
-            arrange(group,{'U1':[0,0,2500,40]})
+            arrange(group,{'U1':[0,0,4000,40]})
 
     def test_port_signal_not_ground(self):
         source(self.path,[('USB1',600,850,0,['CC1','GND']),('R9',600,720,0,['CC1','GND'])])

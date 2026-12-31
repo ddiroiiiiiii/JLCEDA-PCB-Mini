@@ -1,4 +1,4 @@
-"""Two-plane orthogonal grid search. Transitions imply physical plated vias."""
+"""Multi-plane orthogonal grid search. Transitions imply physical plated vias."""
 from array import array
 from heapq import heappop, heappush
 from math import ceil, floor
@@ -7,6 +7,8 @@ from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL
 from src.project.outline import blocked_cells
 
 EPS = 1e-7
+LAYER_IDS = {'T':1,'I1':15,'I2':16,'I3':17,'I4':18,'B':2}
+LAYER_NAMES = {1:('T',), 2:('T','B'), 4:('T','I1','I2','B'), 6:tuple(LAYER_IDS)}
 
 
 def runs(trace):
@@ -21,7 +23,7 @@ def bounds(a,b):
     return min(a[0],b[0]),min(a[1],b[1]),max(a[0],b[0]),max(a[1],b[1])
 
 
-def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify):
+def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify,layer_names=LAYER_NAMES[2]):
     def legal(cell):
         x,y,l = cell
         lo,mx,my = limits
@@ -29,7 +31,7 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify)
     def snap(pt):
         return round(pt[0]/step),round(pt[1]/step)
     ex,ey = snap(end['xy'])
-    dest = {(ex,ey,z) for z in range(2 if end.get('through') else 1) if legal((ex,ey,z))}
+    dest = {(ex,ey,z) for z in range(len(layer_names) if end.get('through') else 1) if legal((ex,ey,z))}
     if not dest:
         dest = set(end.get('access',()))
     if not dest:
@@ -42,8 +44,8 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify)
     # the tuple-based queue, including when two planes have equal priority.
     stride = planes[0].width
     size = stride*planes[0].height
-    prev = array('i',[-1])*(2*size)
-    dist = [float('inf')]*(2*size)
+    prev = array('i',[-1])*(len(planes)*size)
+    dist = [float('inf')]*(len(planes)*size)
     blocked = [plane.data for plane in planes]
     via_mask = via_blocked.data
     queue = []
@@ -75,18 +77,21 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify)
             if lo<=u<=mx and lo<=v<=my and cost<dist[nxt] and not mask[nxt-z*size]:
                 prev[nxt],dist[nxt] = idx,cost
                 heappush(queue,(cost+heuristic(u,v),-cost,u,v,z,nxt))
-        if (prev[idx]>=0 and low<=x<=high_x and low<=y<=high_y and not via_mask[pos]
-                and not blocked[1-z][pos]):
-            nxt = pos+(1-z)*size
+        if prev[idx]<0 or not (low<=x<=high_x and low<=y<=high_y) or via_mask[pos]:
+            continue
+        for target,mask in enumerate(blocked):
+            if target==z or mask[pos]:
+                continue
+            nxt = pos+target*size
             cost = penalty-neg
             if cost<dist[nxt]:
                 prev[nxt],dist[nxt] = idx,cost
-                heappush(queue,(cost+heuristic(x,y),-cost,x,y,1-z,nxt))
+                heappush(queue,(cost+heuristic(x,y),-cost,x,y,target,nxt))
     else:
         return None
     legs = []
     for x,y,z in cells:
-        layer = 'TB'[z]
+        layer = layer_names[z]
         if not legs or legs[-1]['layer']!=layer:
             legs.append(dict(layer=layer,points=[]))
         legs[-1]['points'].append((round(x*step,7),round(y*step,7)))
@@ -101,16 +106,16 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify)
     return legs
 
 
-def add_pin(seeds,pad,step):
+def add_pin(seeds,pad,step,layer_names=LAYER_NAMES[2]):
     x,y = pad['xy']
-    for z in range(2 if pad.get('through') else 1):
+    for z in range(len(layer_names) if pad.get('through') else 1):
         seeds[round(x/step),round(y/step),z] = (x,y)
 
 
-def add_tracks(seeds,legs,step):
+def add_tracks(seeds,legs,step,layer_names=LAYER_NAMES[2]):
     """Use only grid points lying on an actual copper centerline in this plane."""
     for leg in legs:
-        z = 'TB'.index(leg['layer'])
+        z = layer_names.index(leg['layer'])
         for a,b in zip(leg['points'],leg['points'][1:]):
             l,t,r,bottom = bounds(a,b)
             for i in range(ceil((l-EPS)/step),floor((r+EPS)/step)+1):
@@ -120,7 +125,10 @@ def add_tracks(seeds,legs,step):
                         seeds.setdefault((i,j,z),(x,y))
 
 
-def dual_route(c,pads,r,order,simplify,retained=()):
+def dual_route(c,pads,r,order,simplify,retained=(),layer_names=None):
+    if layer_names is None:
+        layer_names = LAYER_NAMES[r.get('layers',2)]
+    indices = range(len(layer_names))
     step,gap = r['grid'],r['clearance']
     via = r['viaDiameter']/2
     def radius_of(n):
@@ -140,9 +148,9 @@ def dual_route(c,pads,r,order,simplify,retained=()):
         if radius not in cache:
             cache[radius] = blocked_cells(c,r,radius)
         outside = cache[radius]
-        planes = [outside.copy(),outside.copy()]
+        planes = [outside.copy() for _ in indices]
         no_via = via_outside.copy()
-        obstacles = [[],[]]
+        obstacles = [[] for _ in indices]
         def block(rect,layers,extra,foreign):
             if foreign:
                 for layer in layers:
@@ -150,17 +158,17 @@ def dual_route(c,pads,r,order,simplify,retained=()):
                     obstacles[layer].append((rect,gap+radius+extra))
             no_via.block(rect,gap+via+extra-EPS,step)
         for p in pads:
-            block(p['rect'],(0,1) if p.get('both') else (0,),0,p['net']!=net)
+            block(p['rect'],indices if p.get('both') else (0,),0,p['net']!=net)
         # Conservative grid envelopes, exact continuous shapes in verify().
         for shape,margin in c.get('slots',()):
             rect = shape.bounds
             clearance = margin+radius+SLOT_TRACK
-            for layer in (0,1):
+            for layer in indices:
                 planes[layer].block(rect,clearance+step/2-EPS,step)
                 obstacles[layer].append((rect,clearance))
             no_via.block(rect,margin+max(via+SLOT_RING,r['viaDrill']/2+SLOT_DRILL)-EPS,step)
         for rect in c['keepouts']:
-            block(rect,(0,1),0,True)
+            block(rect,indices,0,True)
         for path in paths:
             if path['net']!=net:
                 for leg in path['runs']:
@@ -172,17 +180,17 @@ def dual_route(c,pads,r,order,simplify,retained=()):
                         start = a
                         for i in range(1,pieces+1):
                             end = (a[0]+dx*i/pieces,a[1]+dy*i/pieces) if i<pieces else b
-                            block(bounds(start,end),('TB'.index(leg['layer']),),radius_of(path['net']),True)
+                            block(bounds(start,end),(layer_names.index(leg['layer']),),radius_of(path['net']),True)
                             start = end
         for n,pt in sorted(vias):
-            block(bounds(pt,pt),(0,1),via,n!=net)
+            block(bounds(pt,pt),indices,via,n!=net)
         def access(p):
             from shapely.geometry import LineString, box
             x,y = p['xy']
             initial = round(x/step),round(y/step)
             lo,mx,my = lim
             result = []
-            for z in range(2 if p.get('through') else 1):
+            for z in range(len(layer_names) if p.get('through') else 1):
                 if initial not in planes[z] and lo<=initial[0]<=mx and lo<=initial[1]<=my:
                     continue
                 left,top,right,bottom = p['rect']
@@ -202,7 +210,7 @@ def dual_route(c,pads,r,order,simplify,retained=()):
                         break
             return result
         def seed_pin(seeds,p):
-            add_pin(seeds,p,step)
+            add_pin(seeds,p,step,layer_names)
             for cell in access(p):
                 seeds[cell] = p['xy']
         budget = r['limits'].get(net,{}).get('maxVias',float('inf'))
@@ -216,7 +224,7 @@ def dual_route(c,pads,r,order,simplify,retained=()):
         # already connected to it, never an unverified imported fragment.
         for path in retained:
             if path['net']==net:
-                add_tracks(seeds,path['runs'],step)
+                add_tracks(seeds,path['runs'],step,layer_names)
                 endpoint = tuple(path['runs'][-1]['points'][-1])
                 tree.add(endpoint)
                 seed_pin(seeds,pins[endpoint])
@@ -227,9 +235,9 @@ def dual_route(c,pads,r,order,simplify,retained=()):
             cost = max(1,ceil(r['viaPenalty']/step))
             disabled = (1,0,0)
             target = dict(pins[b],access=access(pins[b]))
-            legs = search(seeds,target,planes,no_via,lim,via_lim if budget else disabled,step,cost,simplify)
+            legs = search(seeds,target,planes,no_via,lim,via_lim if budget else disabled,step,cost,simplify,layer_names)
             if legs and len(legs)-1>budget:
-                legs = search(seeds,target,planes,no_via,lim,disabled,step,cost,simplify)
+                legs = search(seeds,target,planes,no_via,lim,disabled,step,cost,simplify,layer_names)
             pending.remove(b)
             if not legs:
                 continue
@@ -240,9 +248,9 @@ def dual_route(c,pads,r,order,simplify,retained=()):
             budget -= len(new)
             for pt in new:
                 vias.add((net,pt))
-                block(bounds(pt,pt),(0,1),via,False)
+                block(bounds(pt,pt),indices,via,False)
             tree.add(b)
-            add_tracks(seeds,legs,step)
+            add_tracks(seeds,legs,step,layer_names)
             seed_pin(seeds,pins[b])
             paths.append(dict(net=net,runs=legs))
     return paths

@@ -11,21 +11,21 @@ from zipfile import BadZipFile
 
 from shapely import STRtree
 from shapely.geometry import LineString, Point, box
-from src.project.layers import dual_route, runs
+from src.project.layers import LAYER_NAMES, dual_route, runs
 from src.project.outline import region, blocked_cells
 
 from src.project.fit import constraints, validate, vector
-from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL, placed_slots, finite, project_geometry, rotate, transform
+from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL, placed_slots, finite, replacement_info, project_geometry, rotate, transform
 from src.project.inspect import board_source, fingerprint, power
 
 EPS = 1e-7
 
 
-def inputs(path, layout, index, geometry=None):
+def inputs(path, layout, index, geometry=None,replacements=None):
     refs = layout['keptRefs']
     if not isinstance(refs,list) or len(set(refs))!=len(refs):
         raise ValueError('布局器件清单无效')
-    board,parts,source,uid = geometry or project_geometry(board_source(path,layout.get('boardUuid')),refs)
+    board,parts,source,uid = geometry or project_geometry(board_source(path,layout.get('boardUuid')),refs,replacements)
     if layout.get('boardUuid',uid)!=uid:
         raise ValueError('布局与目标 PCB 不一致')
     if layout.get('sourceId')!=source:
@@ -56,7 +56,10 @@ def inputs(path, layout, index, geometry=None):
                              drill=pad['drill'],both=pad['layer']==12 or pad['drill']>0,
                              through=pad['layer']==12 and pad['plated'] and pad['drill']>0,
                              xy=xy,rect=transform(pad['box'],*pose)))
-    identity = fingerprint([source,c,poses])
+    info = replacement_info(parts)
+    if any(layout.get(k) != info.get(k) for k in ('replacedRefs','replacementsId')):
+        raise ValueError('替换清单与布局不一致，请核对 --replacements')
+    identity = fingerprint([source,c,poses,info] if info else [source,c,poses])
     c['slots'] = [slot for ref,p in parts.items() for slot in placed_slots(p['geometry'],poses[ref])]
     return c,pads,identity
 
@@ -73,8 +76,8 @@ def net_priority_tier(net):
 
 def rules(raw,size):
     defaults = dict(width=.15,clearance=.15,grid=.1,edge=.2)
-    if not isinstance(raw,dict) or type(raw.get('layers',1))!=int or raw.get('layers',1) not in (1,2):
-        raise ValueError('layers 必须为 1 或 2')
+    if not isinstance(raw,dict) or type(raw.get('layers',1))!=int or raw.get('layers',1) not in LAYER_NAMES:
+        raise ValueError('layers 必须为 1、2、4 或 6')
     raw = dict(raw)
     widths = raw.pop('widths',{})
     if not isinstance(widths,dict) or any(not isinstance(n,str) or not n or finite(v,'widths')<=0
@@ -98,7 +101,7 @@ def rules(raw,size):
         if 'maxVias' in limit and (type(limit['maxVias'])!=int or limit['maxVias']<0):
             raise ValueError(f'{net} maxVias 必须为非负整数')
     defaults['layers'] = raw.get('layers',1)
-    if defaults['layers']==2:
+    if defaults['layers']>1:
         defaults.update(viaDiameter=.6,viaDrill=.3,viaPenalty=3)
     if raw.keys()-defaults.keys():
         raise ValueError(f'未知布线规则 {sorted(raw.keys()-defaults.keys())}')
@@ -106,7 +109,7 @@ def rules(raw,size):
     for name,value in config.items():
         if finite(value,name)<=0:
             raise ValueError(f'{name} 必须为正')
-    if config['layers']==2 and config['viaDrill']>=config['viaDiameter']:
+    if config['layers']>1 and config['viaDrill']>=config['viaDiameter']:
         raise ValueError('过孔钻径必须小于外径')
     if math.prod(math.ceil(v/config['grid'])+1 for v in size)>500000:
         raise ValueError('搜索超过 500000 网格点，请增大 grid')
@@ -280,11 +283,11 @@ def reduce_bends(data,report,profile):
                   savedMm=round(prior['lengthMm']-audit['lengthMm'],5)))
 
 
-def straighten_traces(path,layout,source):
+def straighten_traces(path,layout,source,replacements=None):
     report = deepcopy(source)
     report.pop('bendReduction',None)
-    report['audit'] = audit_traces(path,layout,report)
-    data = inputs(path,layout,report['candidate'])
+    report['audit'] = audit_traces(path,layout,report,replacements=replacements)
+    data = inputs(path,layout,report['candidate'],replacements=replacements)
     _,profile,_ = project_rules(path,layout,dict(wirePolicy=report.get('wirePolicy')))
     reduce_bends(data,report,profile)
     check_wires(report,profile,data[0]['size'])
@@ -374,7 +377,7 @@ def route(c,pads,r,order):
 
 
 def grid_route(c,pads,r,order):
-    if r['layers']==2:
+    if r['layers']>1:
         return dual_route(c,pads,r,order,simplify)
     step = r['grid']
     nets = net_points(pads)
@@ -453,14 +456,14 @@ def verify(c,pads,r,paths,order,return_vias=()):
         last = None
         for j,leg in enumerate(legs):
             layer = leg['layer']
-            if layer not in ('T','B') or (layer=='B' and r['layers']!=2):
+            if layer not in LAYER_NAMES[r['layers']]:
                 raise ValueError(f'走线 {i} 图层无效')
             pts = [vector(pt,2,'走线坐标') for pt in leg['points']]
             if len(pts)<2:
                 raise ValueError(f'走线 {i} 需要有效正交线段')
             if j==0:
                 start = pts[0]
-                if start not in nets[net] or (layer=='B' and (net,start) not in through):
+                if start not in nets[net] or (layer!='T' and (net,start) not in through):
                     # Attach only to an already validated path on the same net and layer.
                     point = Point(start)
                     anchor = next((pin for line,pin in connected_lines[net,layer]
@@ -507,14 +510,14 @@ def verify(c,pads,r,paths,order,return_vias=()):
                 issues.append([i,net,'异网走线净距不足'])
             tracks.append((net,layer,line))
             connected_lines[net,layer].append((line,start))
-        if last not in nets[net] or (legs[-1]['layer']=='B' and (net,last) not in through):
+        if last not in nets[net] or (legs[-1]['layer']!='T' and (net,last) not in through):
             raise ValueError(f'走线 {i} 起止焊盘无效')
         linked[net][start].add(last)
         linked[net][last].add(start)
     # Return vias do not by themselves prove connectivity to a ground plane.
     for item in return_vias:
-        if r['layers']!=2 or item['net'] not in nets or not re.fullmatch(r'[ADP]?GND|VSS[AD]?',item['net'],re.I):
-            raise ValueError('回流过孔需要双层布线及已有地网')
+        if r['layers']==1 or item['net'] not in nets or not re.fullmatch(r'[ADP]?GND|VSS[AD]?',item['net'],re.I):
+            raise ValueError('回流过孔需要多层布线及已有地网')
         vias.append((-1,item['net'],Point(vector(item['xy'],2,'回流过孔坐标'))))
     for j,(i,net,via) in enumerate(vias):
         if (min(via.x,via.y,w-via.x,h-via.y)<r['edge']+vr-EPS
@@ -631,7 +634,7 @@ def direct_pairs(data,report,profile):
             dx,dy = abs(b[0]-a[0]),abs(b[1]-a[1])
             if dx and dy and abs(dx-dy)>EPS:
                 break
-            paths.append(dict(net=n,runs=[dict(layer='T',points=[a,b])]) if r['layers']==2
+            paths.append(dict(net=n,runs=[dict(layer='T',points=[a,b])]) if r['layers']>1
                          else dict(net=n,points=[a,b]))
         else:
             result = verify(c,pads,r,paths,order)
@@ -661,8 +664,8 @@ def planned(data,index,resolved,selected,attempts,repairs):
     return report
 
 
-def plan_traces(path,layout,index=0,config=None,selected=None,attempts=1,repairs=0):
-    return planned(inputs(path,layout,index),index,project_rules(path,layout,config),selected,attempts,repairs)
+def plan_traces(path,layout,index=0,config=None,selected=None,attempts=1,repairs=0,replacements=None):
+    return planned(inputs(path,layout,index,replacements=replacements),index,project_rules(path,layout,config),selected,attempts,repairs)
 
 
 def score(audit):
@@ -675,8 +678,8 @@ def _plan(data,index,config,selected,attempts,repairs):
         raise ValueError('attempts 必须为 1 到 10 的整数')
     c,pads,identity = data
     r = rules({} if config is None else config,c['size'])
-    if type(repairs)!=int or not 0<=repairs<=50 or (repairs and r['layers']!=2):
-        raise ValueError('局部重布需要双层规则，repairs 为 0–50 的整数')
+    if type(repairs)!=int or not 0<=repairs<=50 or (repairs and r['layers']==1):
+        raise ValueError('局部重布需要多层规则，repairs 为 0–50 的整数')
     nets = net_points(pads)
     order = sorted(nets,key=lambda n:(net_priority_tier(n),len(nets[n]),n)) if selected is None else list(selected)
     if not order or len(set(order))!=len(order) or set(order)-nets.keys():
@@ -701,7 +704,7 @@ def _plan(data,index,config,selected,attempts,repairs):
                             violations=len(audit['violations']),viaCount=audit['viaCount'],lengthMm=audit['lengthMm']))
         if best is None or score(audit)<score(best['audit']):
             best_grid = grid
-            best = dict(layoutId=identity,candidate=index,layer='TB' if r['layers']==2 else 'T',
+            best = dict(layoutId=identity,candidate=index,layer='TB' if r['layers']>1 else 'T',
                         rules=r,nets=order,traces=paths,audit=audit)
         if audit['passed']:
             break
@@ -759,8 +762,8 @@ def repair(c,pads,r,report,budget,grid=None):
             report.update(traces=paths,audit=audit)
 
 
-def compare_candidates(path,layout,config=None,selected=None,attempts=1,repairs=0):
-    geometry = project_geometry(board_source(path,layout.get('boardUuid')),layout['keptRefs'])
+def compare_candidates(path,layout,config=None,selected=None,attempts=1,repairs=0,replacements=None):
+    geometry = project_geometry(board_source(path,layout.get('boardUuid')),layout['keptRefs'],replacements)
     config = project_rules(path,layout,config)
     trials = []
     best = None
@@ -781,9 +784,9 @@ def compare_candidates(path,layout,config=None,selected=None,attempts=1,repairs=
     return best
 
 
-def audit_traces(path,layout,report,geometry=None):
-    c,pads,identity = inputs(path,layout,report['candidate'],geometry)
-    if report['layoutId']!=identity or report['layer']!=('TB' if report['rules'].get('layers')==2 else 'T'):
+def audit_traces(path,layout,report,geometry=None,replacements=None):
+    c,pads,identity = inputs(path,layout,report['candidate'],geometry,replacements)
+    if report['layoutId']!=identity or report['layer']!=('TB' if report['rules'].get('layers',1)!=1 else 'T'):
         raise ValueError('布局或图层与布线记录不匹配')
     result = verify(c,pads,rules(report['rules'],c['size']),report['traces'],report['nets'],report.get('returnVias',[]))
     if report.get('returnVias'):
@@ -793,14 +796,14 @@ def audit_traces(path,layout,report,geometry=None):
     return result
 
 
-def continue_traces(path,layout,seed,order=None):
-    """Keep complete networks intact while routing remaining dual-layer nets."""
-    c,pads,identity = inputs(path,layout,seed['candidate'])
+def continue_traces(path,layout,seed,order=None,replacements=None):
+    """Keep complete networks intact while routing remaining multilayer nets."""
+    c,pads,identity = inputs(path,layout,seed['candidate'],replacements=replacements)
     original_pads = pads.copy()
-    audit = audit_traces(path,layout,seed)
+    audit = audit_traces(path,layout,seed,replacements=replacements)
     if (seed['layer']!='TB' or audit['violations'] or audit['unrouted'] or audit['limitFailures']
             or audit.get('wireAudit',{}).get('widthViolations')):
-        raise ValueError('保留走线需要已连通且通过净距、线宽和限制检查的双层记录')
+        raise ValueError('保留走线需要已连通且通过净距、线宽和限制检查的多层记录')
     rest = set(audit['omitted'])
     if order is None:
         order = sorted(rest,key=lambda n:(net_priority_tier(n),n))
@@ -823,7 +826,7 @@ def continue_traces(path,layout,seed,order=None):
         for n in result['nets']:
             result['widthBasis'][n] = dict(widthMil=round(trace_width(r,n)/.0254,5),
                                            reason='离线试布规则，源工程未给出线宽，需复核')
-    result['audit'] = audit_traces(path,layout,result)
+    result['audit'] = audit_traces(path,layout,result,replacements=replacements)
     if r['miter']:
         reduce_bends((c,original_pads,identity),result,profile)
         check_wires(result,profile,c['size'])
@@ -831,7 +834,7 @@ def continue_traces(path,layout,seed,order=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog='pcb_mini.py traces',description='生成或核验单层、双层布线草案')
+    parser = argparse.ArgumentParser(prog='pcb_mini.py traces',description='生成或核验单层、多层布线草案')
     parser.add_argument('path',type=Path)
     parser.add_argument('--board',help='目标 PCB 名称或 UUID')
     parser.add_argument('--layout',required=True,type=Path)
@@ -839,13 +842,14 @@ def main(argv=None):
     choice.add_argument('--candidate',type=int,help='候选序号，从 0 开始')
     choice.add_argument('--compare',action='store_true',help='试布全部几何检查通过的候选')
     parser.add_argument('--attempts',type=int,help='按未连通情况调整顺序，最多尝试 1–10 次')
-    parser.add_argument('--repairs',type=int,default=0,help='双层局部重布尝试次数，0–50')
+    parser.add_argument('--repairs',type=int,default=0,help='多层局部重布尝试次数，0–50')
     parser.add_argument('--rules',type=Path)
     parser.add_argument('--nets',nargs='+')
     parser.add_argument('--out',type=Path)
     parser.add_argument('--audit',type=Path)
     choice.add_argument('--straighten',type=Path,help='减少已有走线的多余折点，保留差分网络与锁定网络')
-    parser.add_argument('--retain',type=Path,help='保留已有双层走线，续布其余网络并完整复验')
+    parser.add_argument('--retain',type=Path,help='保留已有多层走线，续布其余网络并完整复验')
+    parser.add_argument('--replacements',type=Path)
     args = parser.parse_args(argv)
     def read(p):
         return json.loads(p.read_text('utf-8-sig'))
@@ -855,20 +859,20 @@ def main(argv=None):
         if args.straighten:
             if args.retain or args.audit or args.repairs or args.rules or args.nets or args.attempts is not None:
                 parser.error('减弯模式使用原走线记录中的规则和网络')
-            result = straighten_traces(args.path,layout,read(args.straighten))
+            result = straighten_traces(args.path,layout,read(args.straighten),args.replacements)
         elif args.retain:
             if args.audit or args.repairs or args.rules or args.attempts is not None or args.compare or args.candidate is not None:
                 parser.error('续布使用保留记录的候选和规则，--nets 可指定剩余网络顺序')
-            result = continue_traces(args.path,layout,read(args.retain),args.nets)
+            result = continue_traces(args.path,layout,read(args.retain),args.nets,args.replacements)
         elif args.audit:
             if args.repairs or args.rules or args.nets or args.attempts is not None or args.compare or args.candidate is not None:
                 parser.error('复核模式使用记录中的候选、规则和网络')
-            result = dict(audit=audit_traces(args.path,layout,read(args.audit)))
+            result = dict(audit=audit_traces(args.path,layout,read(args.audit),replacements=args.replacements))
         elif args.compare:
-            result = compare_candidates(args.path,layout,read(args.rules) if args.rules else None,args.nets,1 if args.attempts is None else args.attempts,args.repairs)
+            result = compare_candidates(args.path,layout,read(args.rules) if args.rules else None,args.nets,1 if args.attempts is None else args.attempts,args.repairs,args.replacements)
         else:
             result = plan_traces(args.path,layout,args.candidate or 0,
-                                 read(args.rules) if args.rules else None,args.nets,1 if args.attempts is None else args.attempts,args.repairs)
+                                 read(args.rules) if args.rules else None,args.nets,1 if args.attempts is None else args.attempts,args.repairs,args.replacements)
         if args.out:
             with args.out.open('x',encoding='utf8') as f:
                 json.dump(result,f,ensure_ascii=False,indent=2,allow_nan=False)

@@ -11,7 +11,7 @@ from src.schematic.schematic_cli import READ_NETS, fix_no_connect, intersects
 
 ID = 'Unique ID'
 REF = 'Designator'
-PAPERS = {'A4':(1170,825),'A3':(1655,1170)}
+PAPERS = {'A4':(1170,825),'A3':(1655,1170),'A2':(2340,1655),'A1':(3310,2340)}
 
 
 def meta(rows):
@@ -56,10 +56,10 @@ def bbox(docs,item):
     return parts.get(body.get('partId'),next(iter(parts.values()),[-20,-10,20,10]))
 
 
-def arrange(groups,boxes,paper='auto'):
+def arrange(groups,boxes,paper='auto',multi_sheet: bool = False):
     if paper!='auto' and paper not in PAPERS:
         raise ValueError('未知图纸规格')
-    sizes = ('A4','A3') if paper=='auto' else (paper,)
+    sizes = tuple(PAPERS) if paper=='auto' else (paper,)
     # 每个模块尝试不同列数，按行分配格高，再从已放置分区的边缘选择空位。
     cells = {r:(max(100,abs(x2-x1)+92),max(68,abs(y2-y1)+56))
              for r,(x1,y1,x2,y2) in boxes.items()}
@@ -67,15 +67,70 @@ def arrange(groups,boxes,paper='auto'):
     for _,refs in groups:
         refs.sort(key=lambda r:(-cells[r][1],-cells[r][0],r))
     groups.sort(key=lambda g:-sum(math.prod(cells[r]) for r in g[1]))
-    for paper in sizes:
-        candidates = [pack_modules(groups,boxes,cells,paper,mode)
+    refs = [r for _,items in groups for r in items]
+    if len(refs)!=len(boxes) or set(refs)!=boxes.keys():
+        raise ValueError('原理图分区位号重复或缺失')
+
+    def fit(batch,size):
+        subset = {r:boxes[r] for _,items in batch for r in items}
+        width,height = PAPERS[size]
+        if sum(math.prod(cells[r]) for r in subset)>(width-50)*(height-115):
+            return None
+        candidates = [pack_modules(batch,subset,cells,size,mode)
                       for mode in ('compact','row','column')]
         def total(plan):
             rects = [m['box'] for m in plan['spec']['modules']]
             return sum(w*h for x,y,w,h in rects)+.25*max(x+w for x,y,w,h in rects)*max(y+h for x,y,w,h in rects)
-        if any(candidates):
-            return min(filter(None,candidates),key=total)
-    raise ValueError(f'原理图分区超出 {paper} 可用范围，需拆页或调整分区')
+        return min(filter(None,candidates),key=total,default=None)
+
+    def combine(plans):
+        for i,plan in enumerate(plans,1):
+            plan.update(title='Parts' if len(plans)==1 else f'Parts_{i}',zIndex=i,nativeFrame=False)
+        return dict(paper=plans[0]['paper'],dimensions=plans[0]['dimensions'],
+                    positions={r:xy for plan in plans for r,xy in plan['positions'].items()},
+                    spec=dict(modules=[m for plan in plans for m in plan['spec']['modules']]),
+                    nativeFrame=False,pageCount=len(plans),pages=plans)
+
+    for size in sizes:
+        plan = fit(groups,size)
+        if plan:
+            return combine([plan])
+    if paper!='auto' and not multi_sheet:
+        raise ValueError(f'原理图分区超出 {paper} 可用范围，请改用更大图纸或开启 --multi-sheet')
+
+    # Only split modules that cannot fit on an empty page.
+    size = 'A2' if paper=='auto' else paper
+    batches,plans = [],[]
+    for name,items in groups:
+        chunks = []
+        if items and fit([(name,items)],size):
+            chunks.append(items)
+            items = []
+        while items:
+            lo,hi = 0,len(items)
+            while lo<hi:
+                mid = (lo+hi+1)//2
+                if fit([(name,items[:mid])],size):
+                    lo = mid
+                else:
+                    hi = mid-1
+            if not lo:
+                raise ValueError(f'器件 {items[0]} 超出 {size} 单页可用范围，请改用更大图纸')
+            chunks.append(items[:lo])
+            items = items[lo:]
+        for i,chunk in enumerate(chunks,1):
+            title = name if len(chunks)==1 else f'{name} ({i}/{len(chunks)})'
+            group = (title,chunk)
+            for j,batch in enumerate(batches):
+                candidate = fit(batch+[group],size)
+                if candidate:
+                    batch.append(group)
+                    plans[j] = candidate
+                    break
+            else:
+                batches.append([group])
+                plans.append(fit([group],size))
+    return combine(plans)
 
 
 def pack_modules(groups,boxes,cells,paper,mode):
@@ -87,7 +142,7 @@ def pack_modules(groups,boxes,cells,paper,mode):
         options = []
         placed = [m['box'] for m in modules]
         # Independent columns let a bank of passives sit beside a tall IC.
-        for cols in range(1,len(refs)+1):
+        for cols in range(1,min(len(refs),(width-50)//100)+1):
             stacks = [[] for _ in range(cols)]
             heights = [0]*cols
             for ref in refs:
@@ -130,7 +185,7 @@ def header(kind,title,**values):
             (dict(type='META',id='META'),dict(title=title,source='',**values))]
 
 
-def prune(docs,groups,pcb,pages,paper='auto'):
+def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False):
     chosen = {}
     used = set()
     identities = set()
@@ -180,7 +235,20 @@ def prune(docs,groups,pcb,pages,paper='auto'):
         lower = max(0,10*count+(20 if 90 in vertical[r] else 0)-20)
         upper = 10 if 270 in vertical[r] and REF in visible else 0
         reserved[r] = (l,b-lower,u,t+upper)
-    draw = arrange(groups,reserved,paper)
+    draw = arrange(groups,reserved,paper,multi_sheet)
+    sch = header('SCH','Main')
+    frame = next((item for _,items in pages for item in items
+                  if item[3].get('Page Size') and item[3].get('Width') and not item[3].get(REF)),None)
+    draw['nativeFrame'] = bool(frame)
+    output = []
+    for plan in draw.get('pages',[draw]):
+        parts = {r:item for r,item in chosen.items() if r in plan['positions']}
+        output.append(_emit_page(sch,plan,frame,parts,pcb,bodies,boxes,vertical))
+    draw['spec']['modules'] = [m for plan in draw.get('pages',[draw]) for m in plan['spec']['modules']]
+    return sch,output[0] if len(output)==1 else output,draw
+
+
+def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
     modules = draw['spec']['modules']
     def top(m):
         x,y,w,h = m['box']
@@ -195,16 +263,22 @@ def prune(docs,groups,pcb,pages,paper='auto'):
         modules.extend(sorted(row,key=lambda m:(m['box'][0],-top(m))))
         done = {id(m) for m in row}
         pending = [m for m in pending if id(m) not in done]
-    sch = header('SCH','Main')
-    page = header('SCH_PAGE','Parts',schematic=sch[0][1]['uuid'],zIndex=1)
+    number = draw.get('zIndex',1)
+    page = header('SCH_PAGE',draw.get('title','Parts'),schematic=sch[0][1]['uuid'],zIndex=number)
     page.append((dict(type='CANVAS',id='CANVAS'),dict(originX=0,originY=0)))
     width,height = draw['dimensions']
-    frame = next((item for _,items in pages for item in items
-                  if item[3].get('Page Size') and item[3].get('Width') and not item[3].get(REF)),None)
     if frame:
         h,v,attrs,fields = deepcopy(frame)
+        if number > 1:
+            new_id = uid()
+            h['id'] = new_id
+            for head,a in attrs:
+                head['id'] = uid()
+                a['parentId'] = new_id
         shift = width-float(fields['Width'])
         values = {'Page Size':draw['paper'],'Size':draw['paper'],'Width':str(width),'Height':str(height)}
+        for key in values.keys() & (v.get('attrs') or {}).keys():
+            v['attrs'][key] = values[key]
         page.append((h,v))
         for head,a in attrs:
             if a['key'] in values:
@@ -227,7 +301,7 @@ def prune(docs,groups,pcb,pages,paper='auto'):
                     value=module['title'],fontSize=14,fontWeight=True,align='LEFT_BOTTOM',
                     color='#006e69',fillColor='#006e69',yAxisDirection='up')))
     for idx,(ref,(h,v,attrs,fields)) in enumerate(chosen.items(),2 if frame else 1):
-        sync(pcb[ref],ref,fields[ID],f'$1I{idx}')
+        sync(pcb[ref],ref,fields[ID],f'${number}I{idx}')
         x,y = draw['positions'][ref]
         sign = 1 if v.get('yAxisDirection')=='up' else -1
         v.update(x=x,y=sign*y,rotation=0,isMirror=False)
@@ -246,10 +320,10 @@ def prune(docs,groups,pcb,pages,paper='auto'):
                 if not designator:
                     below -= 10
             page.append((head,a))
-    return sch,page,draw
+    return page
 
 
-def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False):
+def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False,multi_sheet: bool = False):
     def valid(kind):
         return [r for (k,_),r in docs.items() if k==kind and meta(r) and
                 not any(h['type']=='DELETE_DOC' and v.get('isDelete') for h,v in r)]
@@ -310,8 +384,9 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
                     unmatched.append(r)
             if unmatched:
                 groups.append(dict(name='辅助电路',refs=unmatched))
-        sch,page,draw = prune(docs,groups,pcb,pages,paper)
-        pages = [(page,list(instances(page)))]
+        sch,output,draw = prune(docs,groups,pcb,pages,paper,multi_sheet)
+        generated = [output] if draw['pageCount']==1 else output
+        pages = [(page,list(instances(page))) for page in generated]
         result.update(mode='redrawn' if redraw else 'pruned',schemas=[sch],draw=draw)
     else:
         pages = [p for p in pages if meta(p[0]).get('schematic')==selected]
@@ -333,15 +408,23 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
 
 def label_wires(docs,sch,pins):
     """Emit labelled straight stubs only for unambiguous single-part symbols."""
-    page, = sch['pages']
-    positions = sch['draw']['positions']
-    modules = {r:m['box'] for m in sch['draw']['spec']['modules'] for r in m['parts']}
+    draw = sch['draw']
+    seen = set()
+    total = sum(_label_page(docs,page,plan,pins,seen)
+                for page,plan in zip(sch['pages'],draw.get('pages',[draw]),strict=True))
+    if seen!={(r,n) for r,ns in pins.items() for n in ns}:
+        raise ValueError('原理图符号与 PCB 引脚不完整，无法自动重绘')
+    return total
+
+
+def _label_page(docs,page,plan,pins,seen):
+    positions = plan['positions']
+    modules = {r:m['box'] for m in plan['spec']['modules'] for r in m['parts']}
     records = []
     def add(kind,**values):
         ident = uid()
         records.append((dict(type=kind,id=ident),values))
         return ident
-    seen = set()
     for h,body,_,fields in instances(page):
         ref = fields.get(REF)
         if not ref:
@@ -381,8 +464,6 @@ def label_wires(docs,sch,pins):
             add('ATTR',parentId=wire,key='NET',value=net,keyVisible=False,valueVisible=True,
                 x=(px+ex)/2,y=(py+ey)/2,rotation=0 if dx else 90,yAxisDirection='up')
             add('ATTR',parentId=wire,key='Relevance',value='[]',x=None,y=None,yAxisDirection='up')
-    if seen!={(r,n) for r,ns in pins.items() for n in ns}:
-        raise ValueError('原理图符号与 PCB 引脚不完整，无法自动重绘')
     page.extend(records)
     return sum(h['type']=='WIRE' for h,v in records)
 
@@ -457,24 +538,40 @@ return {saved:await eda.sch_Document.save(),expectedNcYs};
 def verify(client,project,sch,pins,activate):
     actual = {}
     passed,count = True,0
-    for page in sch['pages']:
-        ident = page[0][1]['uuid']
-        activate(client,project,ident)
-        if 'draw' in sch:
-            drawn = client.run(DRAW,nets=pins,**sch['draw'])
+    draw = sch.get('draw')
+    if draw:
+        for i,page in enumerate(sch['pages']):
+            ident = page[0][1]['uuid']
+            activate(client,project,ident)
+            plan = draw.get('pages',[draw])[i]
+            nets = {r:pins[r] for r in plan['positions']}
+            drawn = client.run(DRAW,nets=nets,**plan)
             if not drawn or not drawn.get('saved'):
                 raise ValueError('原理图保存失败')
             client.close()
-            fix_no_connect(project.parent/'sch/Main/Parts.esch2',drawn.get('expectedNcYs',{}))
-            activate(client,project,ident)
+            parent = next(doc for doc in sch['schemas'] if doc[0][1]['uuid']==meta(page)['schematic'])
+            path = project.parent/'sch'/meta(parent)['title']/(meta(page)['title']+'.esch2')
+            fix_no_connect(path,drawn.get('expectedNcYs',{}))
+    multi = len(sch['pages']) > 1
+    for i in range(len(sch['pages']) - 1, -1, -1):
+        page = sch['pages'][i]
+        ident = page[0][1]['uuid']
+        activate(client,project,ident)
+        last = i == len(sch['pages']) - 1
+        if multi and last:
+            passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
+            count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
         for ref,nets in client.run(READ_NETS).items():
             merged = actual.setdefault(ref,{})
             for pin,net in nets.items():
                 if merged.setdefault(pin,net)!=net:
                     raise ValueError(f'跨图页网表冲突 {ref}.{pin}')
-        passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
-        count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
+        if not multi and last:
+            passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
+            count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
         client.close()
+        if actual == pins:
+            break
     if actual!=pins:
         raise ValueError('原理图回读网表与 PCB 不一致')
     return dict(schematicWired=True,schDrcPassed=passed and not count,schFindingsCount=count)

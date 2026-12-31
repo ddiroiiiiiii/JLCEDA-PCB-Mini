@@ -8,11 +8,11 @@ from zipfile import BadZipFile
 
 from src.project.fit import datum
 from src.project.geometry import project_geometry, transform
-from src.project.layers import runs
+from src.project.layers import LAYER_NAMES, runs
 from src.project.inspect import board_source
 from src.project.traces import audit_traces, inputs
 
-COLORS = {'T':'#ff8c70','B':'#62b9ff'}
+COLORS = {'T':'#ff8c70','B':'#62b9ff','I1':'#4ecb8d','I2':'#a78bfa','I3':'#facc15','I4':'#38bdf8'}
 INK = '#152d3b'
 MUTED = '#506c7a'
 ALERT = '#b02b52'
@@ -54,18 +54,19 @@ def short(value,n=24):
     return value if len(value)<=n else value[:n-1]+'…'
 
 
-def render(path,layout,report=None,index=None,layer='both',focus=None):
-    if layer not in ('both','T','B'):
-        raise ValueError('图层应为 T、B 或 both')
+def render(path,layout,report=None,index=None,layer='both',focus=None,replacements=None):
+    if layer not in ('both',*COLORS):
+        raise ValueError('图层应为 T、B、I1–I4 或 both')
     if report is not None:
         if index is not None and index!=report['candidate']:
             raise ValueError('走线与候选序号不一致')
         index = report['candidate']
     if index is None:
         index = 0
-    geometry = project_geometry(board_source(path,layout.get('boardUuid')),layout['keptRefs'])
+    geometry = project_geometry(board_source(path,layout.get('boardUuid')),layout['keptRefs'],replacements)
     c,pads,_ = inputs(path,layout,index,geometry)
     audit = audit_traces(path,layout,report,geometry) if report is not None else None
+    sides = LAYER_NAMES[max(2,report['rules'].get('layers',1))] if report else LAYER_NAMES[2]
     if focus is not None and (focus not in {p['net'] for p in pads if p['net']} or
                               (audit and focus not in report['nets'])):
         raise ValueError('未找到指定网络或该网络未参与试布')
@@ -87,7 +88,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None):
     rectangle(svg,(0,0,1200,940),fill='#f3f6f7')
     text(svg,45,46,'PCB MINI   /   OFFLINE DESIGN',14,MUTED,font_weight=700,letter_spacing=2)
     heading = '布线预览' if audit else '布局预览'
-    text(svg,43,91,heading+'   '+({'both':'双面叠加','T':'顶层','B':'底层'}[layer]),32,font_weight=700)
+    text(svg,43,91,heading+'   '+({'both':'双面叠加' if len(sides)==2 else '多层叠加','T':'顶层','B':'底层'}.get(layer,'内层 '+layer)),32,font_weight=700)
     text(svg,1155,86,f'{w:g} × {h:g} mm   /   俯视坐标',19,MUTED,text_anchor='end')
     rectangle(svg,(40,115,786,864),rx=12,fill='white')
     rectangle(svg,(808,115,1160,864),rx=12,fill='white')
@@ -112,7 +113,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None):
                         stroke_width=1/scale),ref)
     priority = report['rules'].get('priority',[]) if report else []
     if audit:
-        for side in ('B','T'):
+        for side in reversed(sides):
             if layer not in ('both',side):
                 continue
             group = node(canvas,'g',id='copper-'+side,fill='none',stroke_linecap='round',
@@ -129,7 +130,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None):
                                opacity=.2 if focus and net!=focus else .95),net+' / '+side)
     pads_group = node(canvas,'g',id='pads')
     for pad in pads:
-        if layer=='B' and not pad['both']:
+        if layer not in ('both','T') and not pad['both']:
             continue
         style = dict(fill='#fff79c' if focus and pad['net']==focus else '#e9c981',
                      opacity=.28 if focus and pad['net']!=focus else 1)
@@ -207,6 +208,8 @@ def render(path,layout,report=None,index=None,layer='both',focus=None):
         node(svg,'line',x1=x,x2=x+20,y1=y,y2=y,stroke=color,stroke_width=4,
              stroke_dasharray='5 3' if i==4 else 'none')
         text(svg,x+27,y+5,name,14,'white')
+    for i,side in enumerate(sides[1:-1]):
+        text(svg,845+75*i,868,side,16,COLORS[side],font_weight=700)
     text(svg,43,904,'焊盘和本体显示矩形包络。虚线只提示连通缺口。底层按顶视方向显示，未镜像。',15,MUTED)
     text(svg,1156,904,'非生产文件',15,ALERT,text_anchor='end')
     return ET.tostring(svg,encoding='unicode')
@@ -219,16 +222,17 @@ def main(argv=None):
     parser.add_argument('--layout',type=Path,required=True)
     parser.add_argument('--traces',type=Path)
     parser.add_argument('--candidate',type=int)
-    parser.add_argument('--layer',choices=['both','T','B'],default='both')
+    parser.add_argument('--layer',choices=['both',*COLORS],default='both')
     parser.add_argument('--net')
     parser.add_argument('--out',type=Path,required=True)
+    parser.add_argument('--replacements',type=Path)
     args = parser.parse_args(argv)
     try:
         if args.out.suffix.lower()!='.svg':
             raise ValueError('输出需使用 .svg 后缀')
         layout = json.loads(args.layout.read_text('utf-8-sig'))
         report = json.loads(args.traces.read_text('utf-8-sig')) if args.traces else None
-        svg = render(board_source(args.path,args.board),layout,report,args.candidate,args.layer,args.net)
+        svg = render(board_source(args.path,args.board),layout,report,args.candidate,args.layer,args.net,args.replacements)
         ET.fromstring(svg)
         with args.out.open('x',encoding='utf8') as f:
             f.write(svg)

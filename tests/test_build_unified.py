@@ -130,14 +130,123 @@ class UnifiedTest(unittest.TestCase):
                 self.assertEqual(v['y'],dict(Designator=111,Value=89,Name=79)[v['key']])
                 self.assertEqual(v['align'],'CENTER_BOTTOM' if v['key']=='Designator' else 'CENTER_TOP')
 
-    def test_compact_redraw(self):
+    def wired_source(self,large=False):
         self.sheets()
         data = self.src.read_text()
         start = data.index(row('DOCHEAD','Old',docType='SCH',uuid='Old'))
         extra = ''.join(row('PIN','p'+i,x=x,y=0,rotation=a,partId='part',yAxisDirection='up')
                         +row('ATTR','num'+i,parentId='p'+i,key='Pin Number',value=i)
                         for i,x,a in [('1',-40,0),('2',40,180)])
-        self.src.write_text(data[:start]+extra+data[start:])
+        data = data[:start]+extra+data[start:]
+        if large:
+            data = data.replace(row('PART','part',BBOX=[-30,-130,30,130]),
+                                row('PART','part',BBOX=[-380,-185,380,185]))
+        self.src.write_text(data)
+
+    def test_large_auto(self):
+        self.wired_source(True)
+        result = build_project(self.src,self.layout(),self.out,redraw=True)
+        self.assertEqual((result['schematicPaper'],result['schematicPageCount']),('A2',1))
+        self.assertTrue((self.out/'sch/Main/Parts.esch2').is_file())
+        self.assertEqual(result['offlineNetLabels'],8)
+        self.assertEqual({p['ref'] for p in inspect_project(self.out)['components']},set(self.fixed))
+
+    def test_multi_sheet(self):
+        self.wired_source(True)
+        layout = self.layout()
+        with self.assertRaisesRegex(ValueError,'--multi-sheet'):
+            build_project(self.src,layout,self.out,redraw=True,paper='A4')
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from src.project.build import main
+        source = self.root/'layout.json'
+        source.write_text(json.dumps(layout))
+        with redirect_stdout(StringIO()) as output:
+            self.assertEqual(main([str(self.src),'--layout',str(source),'--out',str(self.out),
+                                   '--redraw','--paper','A4','--multi-sheet']),0)
+        result = json.loads(output.getvalue())
+        profile = json.loads(Path(result['project']).read_text())['profile']
+        docs = documents(self.out)
+        sheets = profile['sheets']
+        self.assertEqual(len(sheets),4)
+        self.assertEqual({key for kind,key in docs if kind=='SCH_PAGE'},set(sheets))
+        channels = {f['Designator']:f['Channel ID'] for _,_,_,f in instances(docs['PCB',result['boardUuid']])}
+        refs = []
+        for i,entry in enumerate(sorted(sheets.values(),key=lambda e:e['zIndex']),1):
+            self.assertEqual((entry['title'],entry['zIndex']),(f'Parts_{i}',i))
+            self.assertIn(entry['schematic_uuid'],profile['schematics'])
+            self.assertTrue((self.out/f'sch/Main/Parts_{i}.esch2').is_file())
+            page = docs['SCH_PAGE',entry['uuid']]
+            (_,_,_,fields), = instances(page)
+            ref = fields['Designator']
+            refs.append(ref)
+            self.assertEqual((fields['Unique ID'],channels[ref]),('id'+ref,f'${i}I1'))
+            self.assertCountEqual([v['value'] for h,v in page if v.get('key')=='NET'],['A','GND'])
+        self.assertCountEqual(refs,self.fixed.keys())
+
+    def test_a1_and_limits(self):
+        from src.project.sch_emit import arrange
+        group = [dict(name='core',refs=['U1'])]
+        draw = arrange(group,{'U1':[0,0,2500,40]})
+        self.assertEqual((draw['paper'],draw['dimensions']),('A1',[3310,2340]))
+        self.assertEqual(draw['pages'][0]['title'],'Parts')
+        with self.assertRaisesRegex(ValueError,'U1'):
+            arrange(group,{'U1':[0,0,3500,40]})
+
+    def test_auto_overflow(self):
+        from src.project.sch_emit import arrange, intersects
+        boxes = {f'R{i}':[-100,-100,100,100] for i in range(120)}
+        draw = arrange([dict(name='Bank',refs=list(boxes))],boxes)
+        self.assertEqual(draw['paper'],'A2')
+        self.assertGreater(draw['pageCount'],1)
+        self.assertCountEqual([r for p in draw['pages'] for r in p['positions']],boxes.keys())
+        for i,plan in enumerate(draw['pages'],1):
+            module, = plan['spec']['modules']
+            self.assertEqual(module['name'],f"Bank ({i}/{draw['pageCount']})")
+            x,y,w,h = module['box']
+            self.assertTrue(x>=25 and y>=25 and x+w<=2315 and y+h<=1565)
+            self.assertFalse(intersects(module['box'],[1615,0,725,205]))
+
+    def test_verify_pages(self):
+        from unittest.mock import Mock, call
+        from src.project import sch_emit
+        self.wired_source(True)
+        with patch('src.project.build.live',return_value={}) as live:
+            build_project(self.src,self.layout(),self.out,redraw=True,paper='A4',multi_sheet=True,eda='mock')
+        sch = live.call_args.args[-2]
+        project = self.out/'board.eprj3'
+        client,activate = Mock(),Mock()
+        pins = {r:{'1':'A','2':'GND'} for r in self.fixed}
+        draw_replies,read_replies,fixes,draw_acts,read_acts = [],[],[],[],[]
+        for i,page in enumerate(sch['pages'],1):
+            (_,_,_,fields), = instances(page)
+            r = fields['Designator']
+            draw_replies.append(dict(saved=True,expectedNcYs={r:i}))
+            read_replies.append({r:pins[r]})
+            fixes.append(call(self.out/f'sch/Main/Parts_{i}.esch2',{r:i}))
+            draw_acts.append(call(client,project,page[0][1]['uuid']))
+            read_acts.append(call(client,project,page[0][1]['uuid']))
+        read_replies.reverse()
+        read_acts.reverse()
+        client.run.side_effect = draw_replies + [True,[]] + read_replies
+        with patch('src.project.sch_emit.fix_no_connect') as fix:
+            self.assertTrue(sch_emit.verify(client,project,sch,pins,activate)['schDrcPassed'])
+            self.assertEqual(fix.call_args_list,fixes)
+        self.assertEqual(activate.call_args_list,draw_acts + read_acts)
+        n = len(sch['draw']['pages'])
+        for i,plan in enumerate(sch['draw']['pages']):
+            draw_call = client.run.call_args_list[i]
+            self.assertEqual(draw_call.args,(sch_emit.DRAW,))
+            self.assertEqual(draw_call.kwargs['positions'],plan['positions'])
+            self.assertEqual(draw_call.kwargs['spec'],plan['spec'])
+        drc,details = client.run.call_args_list[n:n+2]
+        self.assertIn('sch_Drc',drc.args[0])
+        self.assertIn('sch_Drc',details.args[0])
+        for i in range(n):
+            self.assertEqual(client.run.call_args_list[n+2+i].args,(READ_NETS,))
+
+    def test_compact_redraw(self):
+        self.wired_source()
         result = build_project(self.src,self.layout(),self.out,redraw=True)
         self.assertEqual(result['schematicMode'],'redrawn')
         self.assertEqual(result['offlineNetLabels'],8)

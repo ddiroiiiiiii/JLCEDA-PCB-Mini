@@ -16,7 +16,7 @@ from src.pcb.place import compact, mil, uid
 from src.project.geometry import project_geometry, transform, finite
 from src.project import sch_emit, wiring
 from src.project.inspect import MM, board_source, inspect_project, power
-from src.project.layers import runs
+from src.project.layers import LAYER_IDS, LAYER_NAMES, runs
 from src.project.traces import inputs, audit_traces, rules, net_priority_tier
 
 CONFIG = set('CANVAS PRIMITIVE LAYER LAYER_PHYS ACTIVE_LAYER RULE_TEMPLATE RULE '
@@ -153,10 +153,65 @@ def silk(v,original,pose,box,size):
             v[key] = default
 
 
+# Physical thicknesses are stored in mil, in top-to-bottom order.
+STACKUPS = {
+    4: ('JLC04161H-7628',1.586,(1.378,8.283,.598,41.929,.598,8.283,1.378)),
+    6: ('JLC06161H-3313',1.560,(1.378,3.913,.598,21.654,.598,5.118,.598,21.654,.598,3.913,1.378)),
+}
+
+
+def upgrade_stackup(rows,target_layers=None,*,add_layers=False):
+    active = signal_layers(rows)
+    current = len(active)
+    if add_layers and target_layers is not None:
+        raise ValueError('--target-layers 与 --add-layers 互斥')
+    if target_layers is not None and (type(target_layers)!=int or target_layers not in (2,4,6)):
+        raise ValueError('目标层数必须为 2、4 或 6')
+    target = min(6,current+2) if add_layers else target_layers or current
+    if target<current:
+        raise ValueError('禁止降层，以免丢失铜层')
+    summary = dict(sourceLayers=current,targetLayers=target,addedLayers=target-current,
+                   stackupCode=None,nominalThicknessMm=None)
+    if target==current:
+        return summary
+    if current not in (2,4) or active!={LAYER_IDS[n] for n in LAYER_NAMES[current]}:
+        raise ValueError('源板铜层编号不符合标准叠层')
+    code,mm,thicknesses = STACKUPS[target]
+    copper = [LAYER_IDS[n] for n in LAYER_NAMES[target]]
+    existing = {}
+    kept = []
+    for h,v in rows:
+        if h['type']=='LAYER' and str(v.get('layerId')).isdigit() and int(v['layerId']) in copper:
+            existing[int(v['layerId'])] = (h,v)
+        elif h['type']=='LAYER_PHYS':
+            layer = v.get('layerId')
+            if layer is None and str(h.get('id','')).startswith('['):
+                layer = json.loads(h['id'])[1]
+            # Preserve surface finishes, solder mask and silkscreen.
+            if str(layer) in ('3','4','5','6','7','8'):
+                kept.append((h,v))
+        else:
+            kept.append((h,v))
+    for i,z in enumerate(copper):
+        name = 'TopLayer' if z==1 else 'BottomLayer' if z==2 else f'Inner{i}'
+        h,v = existing.get(z,record('LAYER',{},compact(['LAYER',z])))
+        data = dict(v,layerId=z,use=True,layerStatus=1)
+        if z not in (1,2) or z not in existing:
+            data.update(layerType='SIGNAL',name=name,layerName=name)
+        kept.append((h,data))
+    for i,thickness in enumerate(thicknesses):
+        z = 361+i//2 if i%2 else copper[i//2]
+        data = dict(layerId=z,thickness=thickness,zIndex=9000 if z==2 else 1000+i,
+                    material='FR4' if i%2 else 'Copper')
+        kept.append(record('LAYER_PHYS',data,compact(['LAYER_PHYS',z])))
+    rows[:] = kept
+    return dict(summary,stackupCode=code,nominalThicknessMm=mm)
+
+
 def signal_layers(rows):
     layers = {1,2}
     for h,v in rows:
-        if h['type']=='LAYER' and v.get('layerType') in ('TOP','BOTTOM','SIGNAL','INNER'):
+        if h['type']=='LAYER' and v.get('layerType') in ('TOP','BOTTOM','SIGNAL','INNER','PLANE'):
             layer = int(v['layerId'])
             if v.get('use',True) and v.get('layerStatus',1)==1:
                 layers.add(layer)
@@ -209,7 +264,7 @@ def pours(rows,nets,size,mode,layers,inset):
     if layers=='all':
         selected = sorted(enabled)
     elif layers!='auto':
-        ids = [dict(T='1',B='2').get(s.strip(),s.strip()) for s in layers.split(',')]
+        ids = [str(LAYER_IDS.get(s.strip(),s.strip())) for s in layers.split(',')]
         if any(not s.isdecimal() or int(s) not in enabled for s in ids):
             raise ValueError('铺铜层未启用或无效 '+layers)
         selected = list(dict.fromkeys(map(int,ids)))
@@ -326,7 +381,7 @@ def copper(report,audit,size):
         for run in runs(trace):
             pts = run['points']
             for (x,y),(u,v) in zip(pts,pts[1:]):
-                yield record('LINE',dict(**COMMON,netName=trace['net'],layerId=1 if run['layer']=='T' else 2,
+                yield record('LINE',dict(**COMMON,netName=trace['net'],layerId=LAYER_IDS[run['layer']],
                              startX=mil(x),startY=-mil(y),endX=mil(u),endY=-mil(v),width=mil(r.get('widths',{}).get(trace['net'],r['width']))))
     for via in audit['vias']:
         x,y = via['xy']
@@ -561,7 +616,9 @@ return await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
 
 def build_project(source,layout,out,*,board=None,candidate=None,traces_report=None,name=None,
                   report=None,eda=None,autoroute=False,keep_traces=None,route_timeout=120,
-                  schematic=None,plan=None,no_schematic=False,paper='auto',redraw=False,wire_policy=None,pour=None,pour_layers='auto',pour_inset=.3):
+                  schematic=None,plan=None,no_schematic=False,paper='auto',redraw=False,multi_sheet: bool = False,
+                  wire_policy=None,pour=None,pour_layers='auto',pour_inset=.3,
+                  target_layers=None,add_layers=False):
     source = board_source(source,board)
     path = source.path.resolve()
     root = path.parent if path.is_file() and path.suffix.lower()=='.eprj3' else path
@@ -606,6 +663,11 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     pcb,board_id,stamp = uid(),uid(),int(time.time()*1000)
     docs = documents(path)
     src = docs['PCB',geometry[3]]
+    stackup = upgrade_stackup(src,target_layers,add_layers=add_layers)
+    enabled = signal_layers(src)
+    if traced and any(LAYER_IDS[leg['layer']] not in enabled
+                      for trace in traces_report['traces'] for leg in runs(trace)):
+        raise ValueError('走线使用了未启用的铜层，请指定 --target-layers')
     libs,rows,pins = assemble(docs,geometry,poses,size,pcb,board_id,stamp)
     if 'mechanical' in c:
         from src.project.mechanical import mechanical, mounting_pad
@@ -652,6 +714,19 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
             if inherited:
                 origin,regions = 'inherited',inherited
                 rows.extend(selectors(src,regions))
+    if stackup['addedLayers'] and strategy!='none' and 'GND' in nets:
+        refs = (15,16) if stackup['targetLayers']==4 else (15,18)
+        missing = [z for z in refs if not any(p['layerId']==z and p['netName']=='GND' for p in regions)]
+        if missing:
+            _,extra = pours(src,nets,size,'GND',','.join(map(str,missing)),pour_inset)
+            priority = max((p['priority'] for p in regions),default=0)
+            for i,p in enumerate(extra,priority+1):
+                p.update(name=f'POUR{i}',priority=i,fillMethod='solid',keepIsland=False)
+                if origin=='inherited':
+                    p.update(pourType=dict(pourType='SOLID',fineness=8))
+                regions.append(p)
+            if origin=='none':
+                origin = 'guideline'
     if redraw and (no_schematic or schematic):
         raise ValueError('--redraw 需要使用源工程原理图')
     if no_schematic and schematic:
@@ -664,7 +739,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                     report and folder in report.resolve().parents):
                 raise ValueError('外部原理图目录无效或与输出冲突')
             docs = documents(folder)
-        sch = sch_emit.prepare(docs,src,rows,inspect_project(source),schematic,plan,libraries,paper,redraw)
+        sch = sch_emit.prepare(docs,src,rows,inspect_project(source),schematic,plan,libraries,paper,redraw,multi_sheet)
         if redraw and not sch:
             raise ValueError('缺少可重绘的源原理图')
         if sch and report and (out/'sch').resolve() in (report.resolve(),*report.resolve().parents):
@@ -673,8 +748,8 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
             mapping = sch['mapping']
             poses = {mapping[r]:v for r,v in poses.items()}
             pins = {mapping[r]:v for r,v in pins.items()}
-    if paper!='auto' and (not sch or 'draw' not in sch):
-        raise ValueError('--paper 仅可用于重新绘制的原理图')
+    if (paper!='auto' or multi_sheet) and (not sch or 'draw' not in sch):
+        raise ValueError('--paper / --multi-sheet 仅可用于重新绘制的原理图')
     from src.project.silkscreen import label
     by_ref = geometry[1]
     if schematic:
@@ -692,12 +767,12 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     result = dict(project=str(project),boardUuid=pcb,candidate=candidate,componentCount=len(poses),
                   sizeMm=size,outlineMode=mode,offlineVerified=False,hasSchematic=bool(sch),
                   schematicMode=sch['mode'] if sch else 'none',routingProfile=profile,
-                  pourSource=origin,pourPlan=regions,silkscreen=silk_report)
+                  stackup=stackup,pourSource=origin,pourPlan=regions,silkscreen=silk_report)
     if power_analysis:
         result['powerAnalysis'] = power_analysis
     if sch and 'draw' in sch:
         result.update(schematicWired=False,schematicPaper=sch['draw']['paper'],
-                      nativeFrame=sch['draw']['nativeFrame'],schematicModules=sch['draw']['spec']['modules'])
+                      schematicPageCount=sch['draw']['pageCount'],nativeFrame=sch['draw']['nativeFrame'],schematicModules=sch['draw']['spec']['modules'])
     if redraw and not eda:
         result['offlineNetLabels'] = sch_emit.label_wires(docs,sch,pins)
     if traced:
@@ -748,11 +823,15 @@ def main(argv=None):
         parser.add_argument('--'+key)
     parser.add_argument('--schematic',type=Path)
     parser.add_argument('--paper',choices=('auto',*sch_emit.PAPERS),default='auto',
-                        help='裁剪重绘图纸，自动优先 A4，不足时使用 A3')
+                        help='裁剪重绘图纸，自动从 A4 升至 A1，仍放不下则按 A2 分页')
+    parser.add_argument('--multi-sheet',action='store_true',help='固定图纸放不下时按模块分页')
     parser.add_argument('--plan',type=Path)
     parser.add_argument('--redraw',action='store_true',help='使用源符号按模块紧凑重绘原理图')
     parser.add_argument('--no-schematic',action='store_true')
     parser.add_argument('--wire-policy',type=Path,help='逐网线宽及差分对规则 JSON')
+    stack = parser.add_mutually_exclusive_group()
+    stack.add_argument('--target-layers',type=int,choices=(2,4,6),help='指定目标铜层数，禁止降层')
+    stack.add_argument('--add-layers',action='store_true',help='增加两个铜层，最多六层')
     parser.add_argument('--pour',help='inherit（默认）、none、auto、power（已有走线的局部电源铺铜）或网络名')
     parser.add_argument('--pour-layers',default='auto')
     parser.add_argument('--pour-inset',type=float,default=.3)

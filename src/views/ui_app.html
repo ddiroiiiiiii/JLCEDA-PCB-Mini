@@ -1,0 +1,1050 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PCB Mini · 缩板选型工作台</title>
+<style>
+:root {
+  --bg: #eef3f5;
+  --surface: #ffffff;
+  --surface-alt: #f6f9fa;
+  --ink: #122634;
+  --muted: #566e7d;
+  --line: #d6e2e7;
+  --brand: #0e7c7b;
+  --brand-dark: #0a5d5c;
+  --brand-soft: #e3f4f3;
+  --accent: #d97706;
+  --accent-soft: #fef3c7;
+  --ok: #0f7b55;
+  --ok-soft: #e3f7ee;
+  --warn: #b45309;
+  --warn-soft: #fff4d8;
+  --err: #be123c;
+  --err-soft: #ffe4ea;
+  --radius: 12px;
+  --shadow: 0 2px 10px rgba(18, 38, 52, 0.06);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.55 "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+header.topbar {
+  background: linear-gradient(120deg, #0d2637 0%, #123e4d 62%, #0e6367 100%);
+  color: #fff;
+  padding: 16px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.brand-badge {
+  width: 36px; height: 36px;
+  border-radius: 9px;
+  background: rgba(255,255,255,0.14);
+  border: 1px solid rgba(255,255,255,0.28);
+  display: grid; place-items: center;
+  font-weight: 800; font-size: 13px; letter-spacing: 0.5px;
+}
+.brand h1 { margin: 0; font-size: 18px; font-weight: 700; }
+.brand small { display: block; color: #a7d9d8; font-size: 12px; }
+.stepper {
+  display: flex; gap: 8px; flex-wrap: wrap;
+}
+.step-pill {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(255,255,255,0.12);
+  color: #d7ecec;
+  border: 1px solid rgba(255,255,255,0.16);
+}
+.step-pill.active {
+  background: #fff;
+  color: #0d2637;
+  font-weight: 700;
+}
+.layout {
+  max-width: 1460px;
+  margin: 18px auto 32px;
+  padding: 0 18px;
+  display: grid;
+  grid-template-columns: 420px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+@media (max-width: 1080px) {
+  .layout { grid-template-columns: 1fr; }
+}
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.panel-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px; font-weight: 700; margin: 0;
+}
+.step-num {
+  width: 22px; height: 22px; border-radius: 6px;
+  background: var(--brand-soft); color: var(--brand-dark);
+  display: inline-grid; place-items: center;
+  font-size: 12px; font-weight: 800;
+}
+label.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  margin: 10px 0 4px;
+}
+input[type="text"], input[type="number"], select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+}
+input:focus, select:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(14, 124, 123, 0.14);
+}
+.row { display: flex; gap: 8px; align-items: center; }
+.row > * { flex: 1; }
+.row.tight { gap: 6px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font: inherit; font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s ease;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--brand); color: var(--brand-dark); }
+.btn:disabled { opacity: 0.52; cursor: not-allowed; }
+.btn-primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.btn-primary:hover:not(:disabled) { background: var(--brand-dark); color: #fff; }
+.btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+.preset-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.preset-chip {
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+.preset-chip:hover { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-dark); }
+
+/* Module list */
+.tier-group { margin-top: 10px; }
+.tier-heading {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  margin: 8px 0 6px;
+  display: flex; justify-content: space-between;
+}
+.mod-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 10px;
+  margin-bottom: 7px;
+  background: var(--surface-alt);
+  transition: 0.12s;
+}
+.mod-card.dropped {
+  opacity: 0.58;
+  background: #fafafa;
+  border-style: dashed;
+}
+.mod-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.mod-check {
+  display: flex; align-items: center; gap: 8px; font-weight: 700; cursor: pointer;
+}
+.badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.badge-essential { background: var(--brand-soft); color: var(--brand-dark); }
+.badge-interface { background: #e6effa; color: #1d4ed8; }
+.badge-optional { background: var(--accent-soft); color: var(--warn); }
+.badge-ok { background: var(--ok-soft); color: var(--ok); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-err { background: var(--err-soft); color: var(--err); }
+.mod-meta {
+  font-size: 12px; color: var(--muted); margin-top: 4px;
+  display: flex; flex-wrap: wrap; gap: 8px;
+}
+.mod-refs {
+  font-family: var(--mono); font-size: 11px; color: #365060;
+  margin-top: 4px; word-break: break-all;
+}
+
+/* KPI Dashboard */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.kpi-card {
+  background: var(--surface-alt);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--brand);
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.kpi-card.ok { border-top-color: var(--ok); }
+.kpi-card.warn { border-top-color: var(--accent); }
+.kpi-card.err { border-top-color: var(--err); }
+.kpi-label { font-size: 12px; color: var(--muted); }
+.kpi-val { font-size: 22px; font-weight: 800; margin: 2px 0; line-height: 1.2; }
+.kpi-sub { font-size: 11px; color: var(--muted); }
+
+/* Risks & Nearby */
+.risk-list { display: flex; flex-direction: column; gap: 7px; margin-bottom: 14px; }
+.risk-item {
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+  border-left: 4px solid var(--brand);
+  background: var(--surface-alt);
+}
+.risk-item.error { background: var(--err-soft); border-left-color: var(--err); color: #7f102c; }
+.risk-item.warn { background: var(--warn-soft); border-left-color: var(--accent); color: #78350f; }
+.risk-item.info { background: #edf5f8; border-left-color: #2c6e8a; color: #164459; }
+.risk-item strong { display: block; margin-bottom: 2px; }
+
+.nearby-bar {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+}
+.nearby-card {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 8px 11px;
+  background: var(--surface-alt);
+  cursor: pointer;
+  min-width: 145px;
+  transition: 0.14s;
+}
+.nearby-card:hover { border-color: var(--brand); transform: translateY(-1px); }
+.nearby-card.pass { border-color: #8fd2b8; background: #f2fbf7; }
+.nearby-card.fail { border-color: #f3b8c5; background: #fff6f8; }
+
+/* SVG viewer */
+.svg-toolbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  margin-bottom: 10px;
+}
+.svg-toolbar select {
+  height: 36px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+.svg-box {
+  background: #f3f6f7;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-height: 420px;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 8px;
+}
+.svg-box svg {
+  width: 100%;
+  height: auto;
+  max-height: 620px;
+  display: block;
+}
+.empty-state {
+  color: var(--muted);
+  text-align: center;
+  padding: 40px 20px;
+}
+.checkbox-row {
+  display: flex; align-items: center; gap: 7px;
+  margin-top: 8px; font-size: 13px; cursor: pointer;
+}
+.status-banner {
+  display: none;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 13px;
+}
+.status-banner.show { display: block; }
+.status-banner.err { background: var(--err-soft); color: var(--err); border: 1px solid #f4b3c2; }
+.status-banner.ok { background: var(--ok-soft); color: var(--ok); border: 1px solid #9bd7be; }
+pre.code-box {
+  background: #0f212e;
+  color: #dbe9f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font: 12px/1.5 var(--mono);
+  overflow: auto;
+  max-height: 220px;
+  margin: 8px 0 0;
+}
+.summary-strip {
+  display: flex; flex-wrap: wrap; gap: 8px;
+  padding: 8px 10px; border-radius: 8px;
+  background: var(--brand-soft); color: var(--brand-dark);
+  font-size: 12px; margin-top: 10px;
+}
+.muted { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-badge">PM</div>
+    <div>
+      <h1>PCB Mini · 缩板选型工作台</h1>
+      <small>最小系统必选件分析 · 目标尺寸可行率评估 · 实时预览与一键建工程</small>
+    </div>
+  </div>
+  <div class="stepper" id="stepper">
+    <span class="step-pill active" data-step="1">1. 导入与最小系统拆解</span>
+    <span class="step-pill" data-step="2">2. 目标尺寸与约束</span>
+    <span class="step-pill" data-step="3">3. 指标评估与预览</span>
+    <span class="step-pill" data-step="4">4. 一键输出与建工程</span>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT CONTROL COLUMN -->
+  <section>
+    <div id="globalError" class="status-banner err"></div>
+
+    <!-- STEP 1: LOAD & MODULES -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><span class="step-num">1</span> 导入源工程 &amp; 最小系统分析</h2>
+        <button class="btn btn-sm" id="btnRefreshProjects" type="button">刷新列表</button>
+      </div>
+
+      <label class="field-label" for="projectSelect">本地发现的工程（.epro2 / .eprj3 / .epru）</label>
+      <select id="projectSelect">
+        <option value="">正在扫描工程...</option>
+      </select>
+
+      <label class="field-label" for="sourcePath">或手动输入工程路径</label>
+      <div class="row">
+        <input type="text" id="sourcePath" placeholder="例如 hardware/DF-Pill/STM32-Mini.eprj3 或 .epro2">
+        <button class="btn btn-primary" id="btnAnalyze" type="button" style="flex:0 0 auto;">读取分析</button>
+      </div>
+
+      <div id="boardSelectWrap" style="display:none;">
+        <label class="field-label" for="boardSelect">选择目标 PCB（多板工程）</label>
+        <select id="boardSelect"></select>
+      </div>
+
+      <div id="boardSummary" style="display:none;" class="summary-strip"></div>
+
+      <div id="moduleList" style="margin-top:10px;">
+        <div class="muted">请先选择工程并点击「读取分析」，系统将自动识别最小系统必选器件与可裁剪模块。</div>
+      </div>
+    </div>
+
+    <!-- STEP 2: TARGET SIZE & CONSTRAINTS -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><span class="step-num">2</span> 目标尺寸 &amp; 约束设置</h2>
+        <span class="muted" id="origSizeHint">原板：—</span>
+      </div>
+
+      <div class="row">
+        <div>
+          <label class="field-label" for="targetW">目标宽度 W (mm)</label>
+          <input type="number" id="targetW" step="0.5" min="5" value="25">
+        </div>
+        <div>
+          <label class="field-label" for="targetH">目标长度 H (mm)</label>
+          <input type="number" id="targetH" step="0.5" min="5" value="40">
+        </div>
+      </div>
+
+      <div class="preset-bar" id="sizePresets">
+        <button class="preset-chip" type="button" data-preset="orig">保持原尺寸</button>
+        <button class="preset-chip" type="button" data-preset="pct85">面积约 -25%</button>
+        <button class="preset-chip" type="button" data-preset="pct70">面积约 -40%</button>
+        <button class="preset-chip" type="button" data-preset="essential">最小系统参考尺寸</button>
+        <button class="preset-chip" type="button" data-preset="20x20">极限试探 20×20</button>
+      </div>
+
+      <div class="row" style="margin-top:6px;">
+        <div>
+          <label class="field-label" for="gapMm">器件间距 gap (mm)</label>
+          <input type="number" id="gapMm" step="0.05" min="0.1" value="0.4">
+        </div>
+        <div>
+          <label class="field-label" for="edgeMm">板边净距 edge (mm)</label>
+          <input type="number" id="edgeMm" step="0.05" min="0.1" value="0.2">
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:4px;">
+        <div>
+          <label class="field-label" for="routeMode">试布评估模式</label>
+          <select id="routeMode">
+            <option value="quick" selected>快速双层试布（推荐）</option>
+            <option value="none">仅评估二维布局（最快）</option>
+            <option value="full">全网络双层试布（较慢）</option>
+          </select>
+        </div>
+        <div>
+          <label class="field-label" for="mountingSelect">四角安装孔 / 圆角</label>
+          <select id="mountingSelect">
+            <option value="none" selected>沿用默认 / 无新增安装孔</option>
+            <option value="M1.6">R2 圆角 + 4×M1.6 安装孔</option>
+            <option value="M2">R2 圆角 + 4×M2 安装孔</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkInfer" checked>
+        自动推导源板机械意图（天线探出、接口锚点、去耦邻近）
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkSweepNearby" checked>
+        自动探测邻近可行尺寸（若目标过小，给出最近可放尺寸）
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkAllowUsb">
+        允许断开原 USB 串口桥数据通道（如准备改原生 USB 时勾选）
+      </label>
+
+      <div style="margin-top:14px;">
+        <button class="btn btn-primary" id="btnEvaluate" type="button" style="width:100%;" disabled>
+          开始缩板可行性评估
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT ANALYTICS & PREVIEW COLUMN -->
+  <section>
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><span class="step-num">3</span> 可行性指标与风险分析</h2>
+        <span id="statusBadge" class="badge badge-essential">待评估</span>
+      </div>
+
+      <div class="kpi-grid" id="kpiGrid">
+        <div class="kpi-card">
+          <div class="kpi-label">保留 / 总器件</div>
+          <div class="kpi-val" id="kpiParts">—</div>
+          <div class="kpi-sub" id="kpiPartsSub">等待读取工程</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">面积变化</div>
+          <div class="kpi-val" id="kpiArea">—</div>
+          <div class="kpi-sub" id="kpiAreaSub">原板 → 目标</div>
+        </div>
+        <div class="kpi-card" id="cardDensity">
+          <div class="kpi-label">器件占板密度</div>
+          <div class="kpi-val" id="kpiDensity">—</div>
+          <div class="kpi-sub" id="kpiDensitySub">实体投影 / 可用面积</div>
+        </div>
+        <div class="kpi-card" id="cardLayoutRate">
+          <div class="kpi-label">布局可行率</div>
+          <div class="kpi-val" id="kpiLayoutRate">—</div>
+          <div class="kpi-sub" id="kpiLayoutSub">候选方案通过比例</div>
+        </div>
+        <div class="kpi-card" id="cardRouteRate">
+          <div class="kpi-label">试布连通率</div>
+          <div class="kpi-val" id="kpiRouteRate">—</div>
+          <div class="kpi-sub" id="kpiRouteSub">离线试布实测</div>
+        </div>
+      </div>
+
+      <div id="riskList" class="risk-list">
+        <div class="risk-item info">
+          <strong>诚实评估原则</strong>
+          所有指标均来自实时二维封装几何、真实多策略布局搜索与离线双层试布，不虚构模型预测概率。
+        </div>
+      </div>
+
+      <div id="nearbyWrap" style="display:none;">
+        <label class="field-label" style="margin-top:0;">邻近尺寸可行性对比（点击卡片直接套用尺寸并重评）</label>
+        <div class="nearby-bar" id="nearbyBar"></div>
+      </div>
+
+      <div class="svg-toolbar">
+        <div class="row tight" style="flex:0 1 auto;">
+          <select id="candidateSelect" style="width:auto; min-width:210px;" disabled>
+            <option value="0">候选方案 #0</option>
+          </select>
+          <select id="layerSelect" style="width:auto; min-width:115px;">
+            <option value="both" selected>双面叠加</option>
+            <option value="T">仅顶层 (Top)</option>
+            <option value="B">仅底层 (Bottom)</option>
+          </select>
+          <select id="netSelect" style="width:auto; min-width:155px;" disabled>
+            <option value="">全部网络（无高亮）</option>
+          </select>
+        </div>
+        <div class="muted" id="previewMeta">SVG 实时布局与试布预览</div>
+      </div>
+
+      <div class="svg-box" id="svgBox">
+        <div class="empty-state">
+          <strong>尚未生成预览</strong><br>
+          在左侧导入工程、勾选需保留/裁剪的功能模块、设定目标尺寸后点击「开始缩板可行性评估」。
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="configPanel" style="display:none;">
+      <div class="panel-head">
+        <h2 class="panel-title">可复现 CLI 配置（config.json）</h2>
+        <button class="btn btn-sm" id="btnCopyCmd" type="button">复制 CLI 命令</button>
+      </div>
+      <div class="muted" id="cliCommandHint" style="font-family:var(--mono); margin-bottom:6px;"></div>
+      <pre class="code-box" id="configPreview"></pre>
+    </div>
+
+    <!-- STEP 4: EXECUTE & EXPORT -->
+    <div class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title"><span class="step-num">4</span> 一键输出配置 &amp; 生成工程</h2>
+      </div>
+      <label class="field-label" for="outDir">新输出目录（必须尚不存在，绝不覆盖源工程）</label>
+      <input type="text" id="outDir" placeholder="例如 temp/2026-12-30_ui_run1">
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkRunBuild">
+        同步生成嘉立创 `.eprj3` 工程（离线生成；勾下方选项可联动实机）
+      </label>
+      <div id="buildExtras" style="display:none; padding-left:20px;">
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkRunEda">
+          调用本机嘉立创专业版实机铺铜/校验
+        </label>
+        <label class="checkbox-row">
+          <input type="checkbox" id="chkAutoroute">
+          启用实机极速自动布线
+        </label>
+        <label class="field-label" for="edaPath">嘉立创专业版路径（自动检测）</label>
+        <input type="text" id="edaPath" placeholder="例如 D:\嘉立创\lceda-pro\lceda-pro.exe">
+      </div>
+
+      <div class="row" style="margin-top:12px;">
+        <button class="btn" id="btnDownloadConfig" type="button" disabled>下载 config.json</button>
+        <button class="btn btn-primary" id="btnExecute" type="button" disabled>运行缩板输出</button>
+      </div>
+      <div id="execBanner" class="status-banner" style="margin-top:10px;"></div>
+      <pre id="execLog" class="code-box" style="display:none;"></pre>
+    </div>
+  </section>
+</main>
+
+<script>
+const state = {
+  workspace: "",
+  defaultEda: "",
+  analysis: null,
+  evaluation: null,
+  droppedModules: new Set(),
+};
+
+const $ = (id) => document.getElementById(id);
+
+function setStep(activeStep) {
+  document.querySelectorAll("#stepper .step-pill").forEach((el) => {
+    el.classList.toggle("active", Number(el.dataset.step) <= activeStep);
+  });
+}
+
+function showError(msg) {
+  const el = $("globalError");
+  if (!msg) {
+    el.classList.remove("show");
+    el.textContent = "";
+    return;
+  }
+  el.textContent = msg;
+  el.classList.add("show");
+}
+
+async function api(url, body) {
+  const opts = body === undefined
+    ? { method: "GET" }
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const res = await fetch(url, opts);
+  const data = await res.json();
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `请求失败 (${res.status})`);
+  }
+  return data;
+}
+
+async function loadProjects() {
+  showError("");
+  const sel = $("projectSelect");
+  sel.innerHTML = `<option value="">正在扫描工程...</option>`;
+  try {
+    const res = await api("/api/projects");
+    state.workspace = res.workspace || "";
+    state.defaultEda = res.defaultEda || "";
+    if (state.defaultEda && !$("edaPath").value) {
+      $("edaPath").value = state.defaultEda;
+    }
+    sel.innerHTML = `<option value="">— 请选择本地工程 —</option>`;
+    const groups = {};
+    for (const item of res.projects || []) {
+      (groups[item.group || "本地工程"] ||= []).push(item);
+    }
+    for (const [groupName, items] of Object.entries(groups)) {
+      const og = document.createElement("optgroup");
+      og.label = `${groupName} (${items.length})`;
+      for (const item of items) {
+        const opt = document.createElement("option");
+        opt.value = item.path;
+        opt.textContent = `${item.name}  [${item.kind}]  (${item.path})`;
+        og.appendChild(opt);
+      }
+      sel.appendChild(og);
+    }
+    if ((res.projects || []).length > 0 && !$("sourcePath").value) {
+      sel.value = res.projects[0].path;
+      $("sourcePath").value = res.projects[0].path;
+    }
+  } catch (err) {
+    showError("扫描工程失败：" + err.message);
+  }
+}
+
+function renderModules(analysis) {
+  const wrap = $("moduleList");
+  const tiers = [
+    { id: "essential", title: "最小系统必选电路（核心供电 / 主控 / 复位时钟）", badge: "badge-essential", tag: "必选核心" },
+    { id: "interface", title: "对外接口与排针（按产品需求取舍）", badge: "badge-interface", tag: "关键接口" },
+    { id: "optional", title: "可裁剪外设模块（优先释放面积）", badge: "badge-optional", tag: "可裁剪" },
+  ];
+  const mods = analysis.modules || [];
+  let html = "";
+  for (const tier of tiers) {
+    const items = mods.filter((m) => m.tier === tier.id);
+    if (!items.length) continue;
+    const totalArea = items.reduce((s, m) => s + (m.areaMm2 || 0), 0).toFixed(1);
+    html += `<div class="tier-group">
+      <div class="tier-heading"><span>${tier.title}</span><span>${items.length} 组 · ${totalArea} mm²</span></div>`;
+    for (const m of items) {
+      const kept = !state.droppedModules.has(m.id);
+      const disabled = !m.removable ? "disabled" : "";
+      const suggest = m.suggestedPrune ? `<span class="badge badge-warn">建议可裁剪</span>` : "";
+      html += `
+        <div class="mod-card ${kept ? "" : "dropped"}" data-mod="${m.id}">
+          <div class="mod-top">
+            <label class="mod-check">
+              <input type="checkbox" class="mod-toggle" data-mod="${m.id}" ${kept ? "checked" : ""} ${disabled}>
+              <span>${m.name}</span>
+            </label>
+            <div style="display:flex; gap:5px; align-items:center;">
+              ${suggest}
+              <span class="badge ${tier.badge}">${m.removable ? tier.tag : "锁定必选"}</span>
+            </div>
+          </div>
+          <div class="mod-meta">
+            <span>器件：<strong>${m.count ?? (m.refs || []).length}</strong> 颗</span>
+            <span>占板投影：<strong>${m.areaMm2} mm²</strong></span>
+            <span>引脚：${m.pinCount}</span>
+          </div>
+          <div class="muted" style="margin-top:3px;">${m.reason || ""}</div>
+          <div class="mod-refs">${(m.refs || []).join(", ")}</div>
+        </div>`;
+    }
+    html += `</div>`;
+  }
+  wrap.innerHTML = html || `<div class="muted">未识别到模块分组。</div>`;
+  wrap.querySelectorAll(".mod-toggle").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      const id = cb.dataset.mod;
+      if (cb.checked) state.droppedModules.delete(id);
+      else state.droppedModules.add(id);
+      cb.closest(".mod-card").classList.toggle("dropped", !cb.checked);
+    });
+  });
+}
+
+async function analyzeCurrent(boardOverride) {
+  showError("");
+  const source = $("sourcePath").value.trim();
+  if (!source) {
+    showError("请先选择或填写工程路径");
+    return;
+  }
+  $("btnAnalyze").disabled = true;
+  $("btnAnalyze").textContent = "分析中...";
+  try {
+    const res = await api("/api/analyze", { source, board: boardOverride || undefined });
+    const a = res.data;
+    state.analysis = a;
+    state.evaluation = null;
+    state.droppedModules.clear();
+
+    // Multi-board selector
+    const bWrap = $("boardSelectWrap");
+    const bSel = $("boardSelect");
+    if ((a.boards || []).length > 1) {
+      bWrap.style.display = "block";
+      bSel.innerHTML = a.boards.map((b) =>
+        `<option value="${b.uuid}" ${b.uuid === a.boardUuid ? "selected" : ""}>${b.name} (${b.boardMm ? `${b.boardMm.width}×${b.boardMm.height} mm` : "无板框"})</option>`
+      ).join("");
+    } else {
+      bWrap.style.display = "none";
+    }
+
+    const w = a.boardMm ? a.boardMm.width : 0;
+    const h = a.boardMm ? a.boardMm.height : 0;
+    $("origSizeHint").textContent = `原板：${w} × ${h} mm`;
+    $("targetW").value = w;
+    $("targetH").value = h;
+
+    const es = a.essentialSummary || {};
+    $("boardSummary").style.display = "flex";
+    $("boardSummary").innerHTML = `
+      <span><strong>${a.title}</strong></span>
+      <span>原板 ${w}×${h} mm</span>
+      <span>总器件 ${a.componentCount} 颗 / ${a.netCount} 网</span>
+      <span>必选核心 ${es.componentCount || 0} 颗 (${es.areaMm2 || 0} mm²)</span>
+      <span>全板器件总面积 ${es.allBodyAreaMm2 || 0} mm²</span>
+    `;
+    renderModules(a);
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const safeName = (a.title || "board").replace(/[^\w\-]+/g, "_");
+    $("outDir").value = `temp/${stamp}_ui_${safeName}_${Date.now().toString().slice(-4)}`;
+
+    $("btnEvaluate").disabled = false;
+    setStep(2);
+    // Auto-run initial baseline evaluation for instant feedback
+    await runEvaluate();
+  } catch (err) {
+    showError("分析工程失败：" + err.message);
+  } finally {
+    $("btnAnalyze").disabled = false;
+    $("btnAnalyze").textContent = "读取分析";
+  }
+}
+
+function buildEvalPayload(overrides = {}) {
+  const mVal = $("mountingSelect").value;
+  const mechanical = mVal === "none" ? null : { cornerRadiusMm: 2.0, mountingHoles: mVal };
+  return {
+    source: $("sourcePath").value.trim(),
+    board: state.analysis ? state.analysis.boardUuid : undefined,
+    targetSize: [Number($("targetW").value), Number($("targetH").value)],
+    dropModules: Array.from(state.droppedModules),
+    allowUsbDisconnect: $("chkAllowUsb").checked,
+    infer: $("chkInfer").checked,
+    gap: Number($("gapMm").value),
+    edge: Number($("edgeMm").value),
+    mechanical,
+    routeMode: $("routeMode").value,
+    routeLayers: 2,
+    candidate: Number($("candidateSelect").value || 0),
+    layer: $("layerSelect").value,
+    focusNet: $("netSelect").value || null,
+    sweepNearby: $("chkSweepNearby").checked,
+    ...overrides,
+  };
+}
+
+function renderEvaluation(ev) {
+  state.evaluation = ev;
+  const m = ev.metrics || {};
+  const badge = $("statusBadge");
+  if (ev.status === "feasible") {
+    badge.className = "badge badge-ok";
+    badge.textContent = "方案可行";
+  } else if (ev.status === "tight") {
+    badge.className = "badge badge-warn";
+    badge.textContent = "紧凑 / 存在风险";
+  } else {
+    badge.className = "badge badge-err";
+    badge.textContent = "当前尺寸不可行";
+  }
+
+  const keptCount = m.componentCount ?? state.analysis?.componentCount ?? 0;
+  const totalParts = state.analysis?.componentCount ?? keptCount;
+  const droppedCount = Math.max(0, totalParts - keptCount);
+  const autoCleanedCount = Object.keys(ev.autoCleaned || {}).length;
+  $("kpiParts").textContent = `${keptCount} / ${totalParts}`;
+  $("kpiPartsSub").textContent = autoCleanedCount
+    ? `含自动清理 ${autoCleanedCount} 颗孤立阻容`
+    : `已裁剪 ${droppedCount} 颗`;
+
+  const red = ev.areaReductionPct ?? 0;
+  $("kpiArea").textContent = `${red >= 0 ? "-" : "+"}${Math.abs(red).toFixed(1)}%`;
+  $("kpiAreaSub").textContent = `${ev.originalMm[0]}×${ev.originalMm[1]} → ${ev.targetMm[0]}×${ev.targetMm[1]} mm`;
+
+  const dens = m.packingDensityPct ?? 0;
+  $("kpiDensity").textContent = dens >= 999 ? ">100%" : `${dens.toFixed(1)}%`;
+  $("kpiDensitySub").textContent = `${m.bodyAreaMm2 ?? 0} / ${Number(m.usableAreaMm2 ?? 0).toFixed(1)} mm²`;
+  $("cardDensity").className = "kpi-card " + (dens > 100 ? "err" : dens > 65 ? "warn" : "ok");
+
+  const lRate = m.layoutSuccessRatePct ?? 0;
+  const selCand = (ev.candidates || []).find((c) => c.index === ev.selectedCandidate);
+  $("kpiLayoutRate").textContent = `${lRate.toFixed(0)}%`;
+  $("kpiLayoutSub").textContent = `${m.feasibleCandidates ?? 0}/${m.totalCandidates ?? 0} 候选通过` +
+    (selCand && selCand.hpwlMm != null ? ` · HPWL ${Number(selCand.hpwlMm).toFixed(1)} mm` : "");
+  $("cardLayoutRate").className = "kpi-card " + (lRate === 0 ? "err" : lRate < 50 ? "warn" : "ok");
+
+  const r = m.routing;
+  if (r) {
+    const selLen = Array.isArray(r.selectedNets) ? r.selectedNets.length : (r.selectedNets ?? 0);
+    $("kpiRouteRate").textContent = `${r.connectedRatePct.toFixed(0)}%`;
+    $("kpiRouteSub").textContent = `${r.routedNets}/${selLen} 网通 · ${r.viaCount} 孔 · 缺 ${r.missingLinks} 线`;
+    $("cardRouteRate").className = "kpi-card " + (r.passed ? "ok" : r.connectedRatePct >= 60 ? "warn" : "err");
+  } else {
+    $("kpiRouteRate").textContent = ev.status === "impossible" ? "未试布" : "已跳过";
+    $("kpiRouteSub").textContent = $("routeMode").value === "none" ? "当前为仅布局模式" : "布局通过后执行试布";
+    $("cardRouteRate").className = "kpi-card";
+  }
+
+  // Risks
+  const rWrap = $("riskList");
+  rWrap.innerHTML = (ev.risks || []).map((item) => `
+    <div class="risk-item ${item.level || "info"}">
+      <strong>${item.title}</strong>
+      <div>${item.detail}</div>
+    </div>`).join("");
+
+  // Nearby sizes
+  const nWrap = $("nearbyWrap");
+  const nBar = $("nearbyBar");
+  if ((ev.nearbySizes || []).length > 0) {
+    const origArea = (ev.originalMm[0] * ev.originalMm[1]) || 1;
+    nWrap.style.display = "block";
+    nBar.innerHTML = ev.nearbySizes.map((s) => {
+      const sz = s.sizeMm || s.size || [0, 0];
+      const rPct = 100 * (1 - (sz[0] * sz[1]) / origArea);
+      const sub = s.error ? s.error : `可行候选 ${s.feasibleCandidates ?? 0} 个`;
+      return `
+      <div class="nearby-card ${s.feasible ? "pass" : "fail"}" data-w="${sz[0]}" data-h="${sz[1]}">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+          <strong>${sz[0]} × ${sz[1]} mm</strong>
+          <span class="badge ${s.feasible ? "badge-ok" : "badge-err"}">${s.feasible ? "可行" : "不可行"}</span>
+        </div>
+        <div class="muted" style="margin-top:3px;">
+          面积 ${rPct >= 0 ? "-" : "+"}${Math.abs(rPct).toFixed(1)}%
+        </div>
+        <div class="muted">${sub}</div>
+      </div>`;
+    }).join("");
+    nBar.querySelectorAll(".nearby-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        $("targetW").value = card.dataset.w;
+        $("targetH").value = card.dataset.h;
+        runEvaluate({ candidate: 0 });
+      });
+    });
+  } else {
+    nWrap.style.display = "none";
+  }
+
+  // Candidates dropdown
+  const cSel = $("candidateSelect");
+  const cands = ev.candidates || [];
+  if (cands.length > 0) {
+    cSel.disabled = false;
+    cSel.innerHTML = cands.map((c) => {
+      const mName = (c.method || "").length > 14 ? c.method.slice(0, 13) + "…" : (c.method || "");
+      return `<option value="${c.index}" ${c.index === ev.selectedCandidate ? "selected" : ""}>候选 #${c.index} (${mName}) ${c.feasible ? `· ${Number(c.hpwlMm).toFixed(0)}mm` : "· 不可行"}</option>`;
+    }).join("");
+  } else {
+    cSel.disabled = true;
+    cSel.innerHTML = `<option value="0">无可用候选</option>`;
+  }
+
+  // Nets dropdown
+  const nSel = $("netSelect");
+  const curNet = nSel.value;
+  const nets = ev.nets || [];
+  nSel.disabled = !nets.length;
+  nSel.innerHTML = `<option value="">全部网络（无高亮）</option>` +
+    nets.map((n) => `<option value="${n}" ${n === curNet ? "selected" : ""}>${n}</option>`).join("");
+
+  // SVG
+  const box = $("svgBox");
+  if (ev.previewSvg) {
+    box.innerHTML = ev.previewSvg;
+    $("previewMeta").textContent = `已渲染候选 #${ev.selectedCandidate} · ${$("layerSelect").selectedOptions[0].textContent}`;
+  } else {
+    box.innerHTML = `<div class="empty-state"><strong>当前目标尺寸无法生成可行布局图</strong><br>请点击上方绿色「邻近尺寸」卡片，或在左侧勾选裁剪非必要外设后重试。</div>`;
+    $("previewMeta").textContent = "无可行布局可预览";
+  }
+
+  // Config preview
+  if (ev.config) {
+    $("configPanel").style.display = "block";
+    $("configPreview").textContent = JSON.stringify(ev.config, null, 2);
+    const src = $("sourcePath").value.trim();
+    const out = $("outDir").value.trim() || "out_shrink";
+    $("cliCommandHint").textContent = `python pcb_mini.py pipeline "${src}" --config config.json --out "${out}"`;
+    $("btnDownloadConfig").disabled = false;
+    $("btnExecute").disabled = ev.status === "impossible";
+  }
+  setStep(3);
+}
+
+async function runEvaluate(overrides = {}) {
+  if (!state.analysis) return;
+  showError("");
+  $("btnEvaluate").disabled = true;
+  $("btnEvaluate").textContent = "正在计算可行性与试布...";
+  try {
+    const res = await api("/api/evaluate", buildEvalPayload(overrides));
+    renderEvaluation(res.data);
+  } catch (err) {
+    showError("评估失败：" + err.message);
+  } finally {
+    $("btnEvaluate").disabled = false;
+    $("btnEvaluate").textContent = "开始缩板可行性评估";
+  }
+}
+
+async function runExecute() {
+  if (!state.evaluation) return;
+  showError("");
+  const banner = $("execBanner");
+  const log = $("execLog");
+  banner.className = "status-banner";
+  log.style.display = "none";
+  $("btnExecute").disabled = true;
+  $("btnExecute").textContent = "正在生成...";
+  try {
+    const payload = {
+      ...buildEvalPayload(),
+      outDir: $("outDir").value.trim(),
+      config: state.evaluation.config,
+      runBuild: $("chkRunBuild").checked,
+      runEda: $("chkRunBuild").checked && $("chkRunEda").checked,
+      autoroute: $("chkRunBuild").checked && $("chkRunEda").checked && $("chkAutoroute").checked,
+      eda: $("edaPath").value.trim() || null,
+    };
+    const res = await api("/api/execute", payload);
+    const d = res.data;
+    banner.className = "status-banner show ok";
+    banner.textContent = `已完成输出：${d.outDir}（共 ${(d.artifacts || []).length} 项产物）`;
+    log.style.display = "block";
+    log.textContent = JSON.stringify(d, null, 2);
+    setStep(4);
+    // Advance suggested output dir to avoid collision on next run
+    $("outDir").value = $("outDir").value.replace(/_\d+$/, "") + "_" + Date.now().toString().slice(-4);
+  } catch (err) {
+    banner.className = "status-banner show err";
+    banner.textContent = "执行失败：" + err.message;
+  } finally {
+    $("btnExecute").disabled = false;
+    $("btnExecute").textContent = "运行缩板输出";
+  }
+}
+
+// Event bindings
+$("projectSelect").addEventListener("change", () => {
+  if ($("projectSelect").value) {
+    $("sourcePath").value = $("projectSelect").value;
+  }
+});
+$("btnRefreshProjects").addEventListener("click", loadProjects);
+$("btnAnalyze").addEventListener("click", () => analyzeCurrent());
+$("boardSelect").addEventListener("change", () => analyzeCurrent($("boardSelect").value));
+$("btnEvaluate").addEventListener("click", () => runEvaluate({ candidate: 0 }));
+$("candidateSelect").addEventListener("change", () => runEvaluate());
+$("layerSelect").addEventListener("change", () => runEvaluate({ sweepNearby: false }));
+$("netSelect").addEventListener("change", () => runEvaluate({ sweepNearby: false }));
+$("chkRunBuild").addEventListener("change", () => {
+  $("buildExtras").style.display = $("chkRunBuild").checked ? "block" : "none";
+});
+$("btnExecute").addEventListener("click", runExecute);
+
+$("btnDownloadConfig").addEventListener("click", () => {
+  if (!state.evaluation?.config) return;
+  const blob = new Blob([JSON.stringify(state.evaluation.config, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "config.json";
+  a.click();
+});
+
+$("btnCopyCmd").addEventListener("click", async () => {
+  const txt = $("cliCommandHint").textContent;
+  if (txt && navigator.clipboard) {
+    await navigator.clipboard.writeText(txt);
+    $("btnCopyCmd").textContent = "已复制";
+    setTimeout(() => ($("btnCopyCmd").textContent = "复制 CLI 命令"), 1200);
+  }
+});
+
+$("sizePresets").addEventListener("click", (e) => {
+  const btn = e.target.closest(".preset-chip");
+  if (!btn || !state.analysis) return;
+  const orig = state.analysis.boardMm || { width: 25, height: 40 };
+  const es = state.analysis.essentialSummary || {};
+  const mode = btn.dataset.preset;
+  if (mode === "orig") {
+    $("targetW").value = orig.width;
+    $("targetH").value = orig.height;
+  } else if (mode === "pct85") {
+    $("targetW").value = (orig.width * 0.86).toFixed(1);
+    $("targetH").value = (orig.height * 0.86).toFixed(1);
+  } else if (mode === "pct70") {
+    $("targetW").value = (orig.width * 0.77).toFixed(1);
+    $("targetH").value = (orig.height * 0.77).toFixed(1);
+  } else if (mode === "essential") {
+    const side = Math.max(12, es.recommendedSquareMm || 25);
+    $("targetW").value = side;
+    $("targetH").value = side;
+  } else if (mode === "20x20") {
+    $("targetW").value = 20;
+    $("targetH").value = 20;
+  }
+  runEvaluate({ candidate: 0 });
+});
+
+loadProjects();
+</script>
+</body>
+</html>

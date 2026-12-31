@@ -21,7 +21,9 @@ def defaults(rows):
         ctx = v.get('ruleContext',{})
         if ctx.get('unit') not in ('mil','mm'):
             continue
-        scale = 1 if ctx['unit']=='mil' else 1/MM
+        # EasyEDA Pro always stores RULE geometry values internally in mil;
+        # ruleContext.unit is only the editor's UI display unit.
+        scale = 1
         for section,key,name in [('track','stroDef','track'),('stroWidth','stroDef','pair'),
                                  ('spacing','spacDef','spacing')]:
             rule = ctx.get(section,{})

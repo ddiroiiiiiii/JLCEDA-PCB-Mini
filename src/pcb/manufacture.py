@@ -127,8 +127,8 @@ def _project_data(project, board):
                 {"SIGNAL", "COPPER", "PLANE", "POWER", "INTERNAL"} or
                 (layer.isdecimal() and 15 <= int(layer) <= 46 and not typ)):
             inner.add(layer)
-    if len(inner) not in (0, 2):
-        raise ValueError(f"仅支持 2 或 4 层 PCB，检测到 {len(inner)} 个内层")
+    if len(inner) not in (0, 2, 4):
+        raise ValueError(f"仅支持 2、4 或 6 层 PCB，检测到 {len(inner)} 个内层")
     return report, 2 + len(inner)
 
 
@@ -197,6 +197,9 @@ def _project_gerber(folder, outline, copper, cpl):
         required.add(".GBP")
     if cpl["smd"] > cpl["bottomSmd"] or not cpl["bottomSmd"]:
         required.add(".GTP")
+    count = max(2, copper - 2)
+    inner_sets = ({f".G{i+1}" for i in range(count)}, {f".GL{i+2}" for i in range(count)})
+    recognized = required.union(*inner_sets, {".GTP", ".GBP"})
     layers = set()
     drills = []
     size = None
@@ -207,7 +210,7 @@ def _project_gerber(folder, outline, copper, cpl):
             for info in z.infolist():
                 path = Path(info.filename)
                 ext = path.suffix.upper()
-                if not info.file_size or ext not in required | {".G1", ".G2", ".GL2", ".GL3", ".GTP", ".GBP"}:
+                if not info.file_size or ext not in recognized:
                     continue
                 layers.add(ext)
                 if ext == ".DRL":
@@ -216,10 +219,9 @@ def _project_gerber(folder, outline, copper, cpl):
                     if size is not None:
                         raise ValueError("多个 GKO 板框")
                     size = _outline_size(z.read(info))
-    inner_pairs = ({".G1", ".G2"}, {".GL2", ".GL3"})
-    if copper == 4:
-        required.update(max(inner_pairs, key=lambda pair: len(pair & layers)))
-    elif any(pair & layers for pair in inner_pairs):
+    if copper in (4, 6):
+        required.update(max(inner_sets, key=lambda pair: len(pair & layers)))
+    elif any(pair & layers for pair in inner_sets):
         raise ValueError("Gerber 铜层与两层 PCB 不一致")
     if required - layers:
         raise ValueError("Gerber ZIP 缺少层 " + ",".join(sorted(required - layers)))
