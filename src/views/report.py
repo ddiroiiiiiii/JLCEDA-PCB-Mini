@@ -202,6 +202,8 @@ def generate_report(out, *, title=None, inspect=None, plan=None, replacements=No
             ('离线核验',pcb.get('offlineVerified')),('叠层代号',stack.get('stackupCode')),
             ('标称板厚 mm',stack.get('nominalThicknessMm')),('各层走线数',pcb.get('tracksByLayer')),
             ('铺铜来源',pcb.get('pourSource')),('铺铜区域数',_count(pcb.get('pourPlan'))),
+            ('泪滴数量',(pcb.get('teardrops') or {}).get('count')),
+            ('DRC 自动修复',(pcb.get('drcRepair') or {}).get('rounds')),
             ('飞线数',pcb.get('ratlineCount')),('直角数',pcb.get('rightAngleCount')),
             ('线宽审计 wireAudit',wire.get('passed')),('检查线段',wire.get('checkedSegments')),
             ('颈缩数',wire.get('neckDownCount')),('线宽违规数',_count(wire.get('widthViolations'))),

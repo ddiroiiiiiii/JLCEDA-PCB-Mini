@@ -12,6 +12,75 @@ from src.project.outline import contains, effective
 from src.project.optimize import hpwl, improve, pin_offsets
 
 EPS = 1e-6
+SIDE_ENTRY_RE = re.compile(
+    r'TYPE-?C|USB|WAFER|SH1\.0|GH1\.25|MX1\.25|JST|PH2\.0|XH2\.54|HY2\.0|RJ45|HDMI|FPC|FFC|TF-01|MICRO.?SD|SMA|IPEX',
+    re.I)
+
+
+def side_entry_vector(ref, part):
+    """Return unit cardinal opening direction in 0-deg footprint frame for side-entry connectors."""
+    pads = part['geometry']['pads']
+    if len(pads) < 3:
+        return None
+    text = ' '.join(str(part.get(k) or '') for k in ('mpn', 'footprintName', 'value', 'lcsc'))
+    is_conn = (part.get('module') == 'headers_connectors'
+               or bool(re.match(r'^(J|CN|USB)\d', ref, re.I))
+               or bool(SIDE_ENTRY_RE.search(text)))
+    if not is_conn:
+        return None
+    l, t, r, b = part['geometry']['box']
+    bcx, bcy = (l + r) / 2, (t + b) / 2
+    pcx = sum((p['box'][0] + p['box'][2]) / 2 for p in pads) / len(pads)
+    pcy = sum((p['box'][1] + p['box'][3]) / 2 for p in pads) / len(pads)
+    dx, dy = bcx - pcx, bcy - pcy
+    major, minor = max(abs(dx), abs(dy)), min(abs(dx), abs(dy))
+    if major < 0.45 or major < 2.0 * minor:
+        return None
+    if abs(dx) >= abs(dy):
+        return (1, 0) if dx > 0 else (-1, 0)
+    return (0, 1) if dy > 0 else (0, -1)
+
+
+def mating_corridor(ref, part, pose, size):
+    """Return the board-space rectangle from a side-entry connector's opening out to its facing edge."""
+    vec = side_entry_vector(ref, part)
+    if vec is None:
+        return None
+    rx, ry = rotate(vec, pose[2])
+    ox, oy = int(round(rx)), int(round(ry))
+    l, t, r, b = transform(part['geometry']['box'], *pose)
+    w, h = size
+    if ox == -1:
+        rect = (0.0, t, l, b)
+    elif ox == 1:
+        rect = (r, t, w, b)
+    elif oy == -1:
+        rect = (l, 0.0, r, t)
+    elif oy == 1:
+        rect = (l, b, r, h)
+    else:
+        return None
+    return rect if rect[2] - rect[0] > EPS and rect[3] - rect[1] > EPS else None
+
+
+def mating_edge_distance(ref, part, pose, size):
+    """Distance from a side-entry connector's opening face to the board edge it faces."""
+    vec = side_entry_vector(ref, part)
+    if vec is None:
+        return None
+    rx, ry = rotate(vec, pose[2])
+    ox, oy = int(round(rx)), int(round(ry))
+    l, t, r, b = transform(part['geometry']['box'], *pose)
+    w, h = size
+    if ox == -1:
+        return max(0.0, l)
+    if ox == 1:
+        return max(0.0, w - r)
+    if oy == -1:
+        return max(0.0, t)
+    if oy == 1:
+        return max(0.0, h - b)
+    return None
 
 
 def vector(data, n, label):
@@ -120,7 +189,8 @@ def constraints(raw, parts, size, board=None):
     if not isinstance(raw,dict):
         raise ValueError('约束应为 JSON 对象')
     defaults = dict(size=size,edge=0.2,gap=0.2,grid=0.1,fixed={},keepouts=[],
-                    overhang=[],heights={},maxHeight=None,rotations=[0,90,180,270])
+                    overhang=[],heights={},maxHeight=None,rotations=[0,90,180,270],
+                    matingClearance=True)
     if 'mechanical' in raw:
         defaults.update(mechanical={},profile=None)
     elif board is not None:
@@ -210,6 +280,19 @@ def validate(parts, c, poses):
             if height is None or height>c['maxHeight']:
                 errors.append([ref,'高度未知' if height is None else '超过限高'])
         boxes[ref]=box
+    if c.get('matingClearance', True):
+        for ref in parts:
+            if ref not in poses:
+                continue
+            corr = mating_corridor(ref, parts[ref], poses[ref], c['size'])
+            if not corr:
+                continue
+            for i, rect in enumerate(c['keepouts']):
+                if conflict(corr, rect, 0.0):
+                    errors.append([ref, '插拔通道受阻', f'禁布区 {i}'])
+            for other, rect in boxes.items():
+                if other != ref and conflict(corr, rect, 0.0):
+                    errors.append([ref, '插拔通道受阻', other])
     for rule in c.get('proximity',()):
         d = measure(parts,rule,poses)
         if d is not None and d>rule['maxDistanceMm']+EPS:
@@ -273,8 +356,14 @@ def vertical_internal(part,rect,size):
 def pack(parts,c,mode,align=False):
     poses = dict(c['fixed'])
     occupied = list(c['keepouts'])
+    corridors = []
+    check_mating = c.get('matingClearance', True)
     for ref,pose in poses.items():
         occupied.append(transform(parts[ref]['geometry']['box'],*pose))
+        if check_mating:
+            corr = mating_corridor(ref,parts[ref],pose,c['size'])
+            if corr:
+                corridors.append(corr)
     width,height = c['size']
     corners = {tuple(pt) for ring in (c.get('profile') or {}).get('rings',[]) for pt in ring}
     if 'mechanical' in c:
@@ -351,6 +440,12 @@ def pack(parts,c,mode,align=False):
                     rect = x+l,y+t,x+u,y+b
                     if c.get('profile') and not fits((x+left,y+top,x+right,y+bottom)):
                         continue
+                    if check_mating:
+                        if any(conflict(rect,q,0.0) for q in corridors):
+                            continue
+                        corr = mating_corridor(r,parts[r],(x,y,a),c['size'])
+                        if corr and any(conflict(corr,q,0.0) for q in occupied):
+                            continue
                     score = (rect[2],rect[3]) if mode==1 else (rect[3],rect[2])
                     if active:
                         ds = [distance(rule,(x,y),pt) for rule,pt in centers]
@@ -377,6 +472,10 @@ def pack(parts,c,mode,align=False):
         if best:
             poses[r]=best[1]
             occupied.append(best[2])
+            if check_mating:
+                corr = mating_corridor(r,parts[r],best[1],c['size'])
+                if corr:
+                    corridors.append(corr)
     return poses
 
 
@@ -384,8 +483,15 @@ def source_compact(parts, c):
     """Preserve the source board's functional topology while compacting into the target size."""
     poses = dict(c['fixed'])
     occupied = list(c['keepouts'])
+    corridors = []
+    check_mating = c.get('matingClearance', True)
+    side_conns = {r for r, p in parts.items() if check_mating and side_entry_vector(r, p) is not None}
     for ref, pose in poses.items():
         occupied.append(transform(parts[ref]['geometry']['box'], *pose))
+        if check_mating:
+            corr = mating_corridor(ref, parts[ref], pose, c['size'])
+            if corr:
+                corridors.append(corr)
     width, height = c['size']
     gap, edge, grid = c['gap'], c['edge'], c['grid']
     from functools import lru_cache
@@ -440,10 +546,40 @@ def source_compact(parts, c):
             _, _, d, ic, dx, dy = candidates_ic[0]
             host[r] = (ic, dx, dy, d)
 
+    def _side_edge_shift(r):
+        tx, ty = scaled_center(r)
+        a = parts[r]['rotation'] % 360
+        l, t, u, b = transform(parts[r]['geometry']['box'], 0, 0, a)
+        vec = side_entry_vector(r, parts[r])
+        rx, ry = rotate(vec, a)
+        ox, oy = int(round(rx)), int(round(ry))
+        best_d = 1e9
+        if ox in (-1, 1):
+            x_opts = anchors(edge - l, width - edge - u, [], grid)
+            if not x_opts:
+                return round(best_d, 4)
+            fx = x_opts[0] if ox == -1 else x_opts[-1]
+            for y in anchors(edge - t, height - edge - b, [ty] + [v for q in occupied for v in (q[3] + gap - t, q[1] - gap - b)], grid):
+                rect = fx + l, y + t, fx + u, y + b
+                if not any(conflict(rect, q, gap) for q in occupied) and (not c.get('profile') or fits(rect)):
+                    best_d = min(best_d, hypot(fx - tx, y - ty))
+        elif oy in (-1, 1):
+            y_opts = anchors(edge - t, height - edge - b, [], grid)
+            if not y_opts:
+                return round(best_d, 4)
+            fy = y_opts[0] if oy == -1 else y_opts[-1]
+            for x in anchors(edge - l, width - edge - u, [tx] + [v for q in occupied for v in (q[2] + gap - l, q[0] - gap - u)], grid):
+                rect = x + l, fy + t, x + u, fy + b
+                if not any(conflict(rect, q, gap) for q in occupied) and (not c.get('profile') or fits(rect)):
+                    best_d = min(best_d, hypot(x - tx, fy - ty))
+        return round(best_d, 4)
+
     def order(r):
         l, t, u, b = parts[r]['geometry']['box']
         area = (u - l) * (b - t)
-        if r in ics:
+        if r in side_conns:
+            return (-1, _side_edge_shift(r), -area, r)
+        if r in ics or area >= 8.0:
             return (0, -area, r)
         if r in host:
             return (1, host[r][3], -area, r)
@@ -469,9 +605,10 @@ def source_compact(parts, c):
 
         orig_rot = parts[r]['rotation'] % 360
         rots = sorted(c['rotations'], key=lambda a: (a % 360 != orig_rot, abs(((a - orig_rot + 180) % 360) - 180)))
+        is_side = r in side_conns
         best = None
         for a in rots:
-            rot_pen = 0.0 if a % 360 == orig_rot else 1.2
+            rot_pen = 0.0 if a % 360 == orig_rot else (1.5 if is_side else 1.2)
             l, t, u, b = transform(g['box'], 0, 0, a)
             left, top, right, bottom = transform(g['padBox'], 0, 0, a) if r in c['overhang'] else (l, t, u, b)
             x0, x1 = edge - left, width - edge - right
@@ -490,6 +627,22 @@ def source_compact(parts, c):
             ct_y = min(max(ty, y0), y1)
             xe = [ct_x] + [v for q in occupied for v in (q[2] + gap - l, q[0] - gap - u)]
             ye = [ct_y] + [v for q in occupied for v in (q[3] + gap - t, q[1] - gap - b)]
+            if is_side:
+                vec = side_entry_vector(r, parts[r])
+                rx, ry = rotate(vec, a)
+                ox, oy = int(round(rx)), int(round(ry))
+                if ox == -1:
+                    xe.append(x0)
+                    ct_x = x0
+                elif ox == 1:
+                    xe.append(x1)
+                    ct_x = x1
+                elif oy == -1:
+                    ye.append(y0)
+                    ct_y = y0
+                elif oy == 1:
+                    ye.append(y1)
+                    ct_y = y1
             if corners:
                 xe.extend(v for x, _ in corners for v in (x + edge - left, x - edge - right))
                 ye.extend(v for _, y in corners for v in (y + edge - top, y - edge - bottom))
@@ -499,14 +652,18 @@ def source_compact(parts, c):
             xs = sorted(anchors(x0, x1, xe, grid), key=lambda v: (round(abs(v - ct_x), 7), v))
             ys = sorted(anchors(y0, y1, ye, grid), key=lambda v: (round(abs(v - ct_y), 7), v))
             for y in ys:
-                if best and abs(y - ty) + rot_pen > best[0][0] + EPS:
+                if not is_side and best and abs(y - ty) + rot_pen > best[0][0] + EPS:
                     break
                 spans = [(q[0], q[2]) for q in occupied if y + b - q[1] + gap > EPS and q[3] - (y + t) + gap > EPS]
                 for x in xs:
-                    cost = hypot(x - tx, y - ty) + rot_pen
+                    edge_pen = 0.0
+                    if is_side:
+                        md = mating_edge_distance(r, parts[r], (x, y, a), c['size']) or 0.0
+                        edge_pen = max(0.0, md - edge) * 6.0
+                    cost = hypot(x - tx, y - ty) + rot_pen + edge_pen
                     key = (round(cost, 7), y, x)
                     if best and key >= best[0]:
-                        if abs(x - tx) + rot_pen > best[0][0] + EPS:
+                        if not is_side and abs(x - tx) + rot_pen > best[0][0] + EPS:
                             break
                         continue
                     if any(x + u - lo + gap > EPS and hi - (x + l) + gap > EPS for lo, hi in spans):
@@ -514,6 +671,12 @@ def source_compact(parts, c):
                     rect = x + l, y + t, x + u, y + b
                     if c.get('profile') and not fits((x + left, y + top, x + right, y + bottom)):
                         continue
+                    if check_mating:
+                        if any(conflict(rect, q, 0.0) for q in corridors):
+                            continue
+                        corr = mating_corridor(r, parts[r], (x, y, a), c['size'])
+                        if corr and any(conflict(corr, q, 0.0) for q in occupied):
+                            continue
                     if active and any(distance(rule, (x, y), pt) > rule['maxDistanceMm'] + EPS for rule, pt in centers):
                         continue
                     best = (key, (x, y, a), rect)
@@ -522,6 +685,10 @@ def source_compact(parts, c):
         if best:
             poses[r] = best[1]
             occupied.append(best[2])
+            if check_mating:
+                corr = mating_corridor(r, parts[r], best[1], c['size'])
+                if corr:
+                    corridors.append(corr)
     return poses
 
 
@@ -564,8 +731,30 @@ def fit_project(path, config, shrink=None, check_only=False, replacements=None):
         for rule,pin,peer in active_rules(parts,ref,c.get('proximity',()),current):
             if distance(rule,datum(parts,ref,pin,pose),peer)>rule['maxDistanceMm']+EPS:
                 return False
-        return not any(conflict(rect,transform(parts[r]['geometry']['box'],*pos),c['gap'])
-                       for r,pos in current.items() if r!=ref)
+        if any(conflict(rect,transform(parts[r]['geometry']['box'],*pos),c['gap'])
+               for r,pos in current.items() if r!=ref):
+            return False
+        if c.get('matingClearance', True):
+            corr = mating_corridor(ref, parts[ref], pose, c['size'])
+            if corr:
+                if any(conflict(corr, q, 0.0) for q in c['keepouts']):
+                    return False
+                if any(conflict(corr, transform(parts[r]['geometry']['box'], *pos), 0.0)
+                       for r, pos in current.items() if r != ref):
+                    return False
+                old_pose = current.get(ref)
+                if old_pose is not None:
+                    old_d = mating_edge_distance(ref, parts[ref], old_pose, c['size']) or 0.0
+                    new_d = mating_edge_distance(ref, parts[ref], pose, c['size']) or 0.0
+                    if old_d <= c['edge'] + 2.5 and new_d > max(old_d, c['edge'] + 2.5) + EPS:
+                        return False
+            for r, pos in current.items():
+                if r == ref:
+                    continue
+                other_corr = mating_corridor(r, parts[r], pos, c['size'])
+                if other_corr and conflict(rect, other_corr, 0.0):
+                    return False
+        return True
 
     for name,poses in trials:
         issues,boxes = validate(parts,c,poses)

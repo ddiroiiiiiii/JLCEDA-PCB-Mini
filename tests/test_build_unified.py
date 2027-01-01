@@ -185,7 +185,17 @@ class UnifiedTest(unittest.TestCase):
         self.assertCountEqual(refs,self.fixed.keys())
 
     def test_a1_and_limits(self):
-        from src.project.sch_emit import arrange
+        from src.project.sch_emit import arrange, net_label_font_size
+        boxes = {f'R{i}':[-20,-15,20,15] for i in range(12)}
+        groups = [dict(name=f'Mod{k}',refs=[f'R{3*k+j}' for j in range(3)]) for k in range(4)]
+        draw_grid = arrange(groups,boxes,'A3')
+        mods = draw_grid['spec']['modules']
+        top_y = max(m['box'][1] + m['box'][3] for m in mods)
+        row0 = [m for m in mods if abs((m['box'][1] + m['box'][3]) - top_y) <= 5]
+        self.assertGreaterEqual(len(row0), 2)
+        self.assertEqual([m['box'][0] for m in row0], sorted(m['box'][0] for m in row0))
+        self.assertGreater(net_label_font_size('GND', 20), net_label_font_size('CURRENT_SENSE_OUT', 10))
+        self.assertLessEqual(net_label_font_size('CURRENT_SENSE_OUT', 10), 6)
         group = [dict(name='core',refs=['U1'])]
         draw = arrange(group,{'U1':[0,0,2500,40]})
         self.assertEqual((draw['paper'],draw['dimensions']),('A1',[3310,2340]))
@@ -248,6 +258,11 @@ class UnifiedTest(unittest.TestCase):
     def test_compact_redraw(self):
         self.wired_source()
         result = build_project(self.src,self.layout(),self.out,redraw=True)
+        pages = [v for (k,_),v in documents(self.out).items() if k=='SCH_PAGE']
+        rects = [v for p in pages for h,v in p if h['type']=='RECT' and h.get('id')!='__FALLBACK_FRAME__']
+        texts = [v for p in pages for h,v in p if h['type']=='TEXT']
+        self.assertTrue(rects and all(r.get('strokeWidth')==3 and r.get('strokeColor')=='#CC0000' for r in rects))
+        self.assertTrue(texts and all(t.get('fontSize')==24 and t.get('color')=='#CC0000' for t in texts))
         self.assertEqual(result['schematicMode'],'redrawn')
         self.assertEqual(result['offlineNetLabels'],8)
         docs = documents(self.out)
@@ -441,7 +456,8 @@ class UnifiedTest(unittest.TestCase):
         self.assertFalse(any(h['type']=='POUR' for h,v in documents(self.out)['PCB',result['boardUuid']]))
         order = ['sch_PrimitiveWire.create',READ_NETS,'sch_Drc','pcb_PrimitiveComponent',
                  'startAutoRouting','rebuildAllCopperRegions','pcb_Drc']
-        indices = [next(i for i,c in enumerate(calls) if token in c) for token in order]
+        indices = [next(i for i,c in enumerate(calls) if token in c) for token in order[:-1]] + [
+            max(i for i,c in enumerate(calls) if order[-1] in c)]
         self.assertEqual(indices,sorted(indices))
 
     def test_copy_live_and_cleanup(self):

@@ -32,10 +32,10 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_rules(self):
         rules = builtin_catalog()['rules']
-        self.assertEqual(len(rules),43)
-        self.assertEqual(len(_catalog(Path('builtin'))[1]),43)
+        self.assertEqual(len(rules),44)
+        self.assertEqual(len(_catalog(Path('builtin'))[1]),44)
         for key in ('value','lcsc','mpn'):
-            self.assertEqual(len({r[key] for r in rules}),43)
+            self.assertEqual(len({r[key] for r in rules}),44)
         for r in rules:
             self.assertEqual(r['targetPackage'],'0402')
             self.assertRegex(r['lcsc'],r'^C[0-9]+$')
@@ -59,7 +59,7 @@ class AcceptanceTests(unittest.TestCase):
         fixture(lib,False)
         custom = dict(refs={'C1':dict(lcsc='C2')},
                       rules=[dict(targetPackage='0402',value='10K',lcsc='C1')])
-        self.assertEqual(len(_catalog(custom,use_builtin=True)[1]),43)
+        self.assertEqual(len(_catalog(custom,use_builtin=True)[1]),44)
         result = resolve_shrink(analyze_shrink(src,include_review=True),custom,self.root/'resolved',
                                 builtin_catalog=True,partial=True,library_project=lib)
         self.assertEqual(result['summary']['approvedCount'],2)

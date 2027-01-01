@@ -210,6 +210,8 @@ class BuildTest(unittest.TestCase):
             if 'getRatlines' in code:
                 self.assertEqual(args['limit'],200)
                 return dict(items=[{}] if ratlines else [],hasMore=ratlines and 'cursor' not in args,nextCursor='c')
+            if 'pcb_PrimitivePad' in code:
+                return []
             if 'PrimitiveLine' in code or 'PrimitiveVia' in code:
                 return 2
             self.fail(code)
@@ -252,3 +254,15 @@ class BuildTest(unittest.TestCase):
         code,result,calls = self.native(['--autoroute','--traces',str(report)],ratlines=False)
         self.assertEqual((code,result['existingPrimitiveMode']),(0,'keep'))
         self.assertTrue(next(args['keep'] for body,args in calls if 'startAutoRouting' in body))
+
+    def test_libraries_resolves_source_uuid_alias(self):
+        from src.project.build import libraries
+        docs = {
+            ('SYMBOL', 'local_sym_16'): [
+                ({'type': 'DOCHEAD'}, {'docType': 'SYMBOL', 'uuid': 'local_sym_16'}),
+                ({'type': 'META'}, {'source': 'upstream_32_uuid|syslib_uuid'}),
+            ],
+        }
+        out = libraries(docs, [{'Symbol': 'upstream_32_uuid'}])
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0][0][1]['uuid'], 'local_sym_16')

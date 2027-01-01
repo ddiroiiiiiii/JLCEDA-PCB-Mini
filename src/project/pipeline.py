@@ -39,7 +39,8 @@ SCHEMAS = {
     'build': dict(eda=str, addLayers=bool, targetLayers=int, adaptiveWidth=bool,
                   paper=str, multiSheet=bool, pour=str, pourLayers=str, pourInset=(int,float),
                   autoroute=bool, routeTimeout=int, name=str, noSchematic=bool,
-                  redraw=bool, wirePolicy=(dict,str), sync3d=bool),
+                  redraw=bool, wirePolicy=(dict,str), sync3d=bool,
+                  teardrops=bool, drcRepair=bool, preRouteDiff=bool),
     'export': dict(eda=str, generic=bool, prefix=str, withObj=bool, allowMissingStep=bool),
 }
 

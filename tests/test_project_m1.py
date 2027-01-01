@@ -149,3 +149,22 @@ class ProjectTest(unittest.TestCase):
         for n in ['+3V3','3.3V','+5V','-12V','AGND','vdd','VIN','VBUS']:
             self.assertTrue(power(n))
         self.assertFalse(power('GPIO3'))
+
+    def test_polygon_pad_footprint(self):
+        from src.project.geometry import footprint
+        rows = [
+            ('FILL', {}, {'layerId': 48, 'path': [[-100, -100, 'L', 100, -100, 100, 100, -100, 100, -100, -100]]}),
+            ('PAD', {}, {
+                'num': 'B1A12', 'layerId': 1, 'centerX': 100.0, 'centerY': 50.0,
+                'padAngle': 0, 'plated': True, 'hole': {'width': 0}, 'specialPad': [],
+                'defaultPad': {'padType': 'POLYGON', 'path': [90.0, 40.0, 'L', 110.0, 40.0, 110.0, 60.0, 90.0, 60.0, 90.0, 40.0]},
+            }),
+        ]
+        fp = footprint(rows)
+        self.assertEqual(len(fp['pads']), 1)
+        pad = fp['pads'][0]
+        self.assertEqual(pad['shape'], 'POLYGON')
+        self.assertAlmostEqual(pad['width'], 20 * 0.0254, places=5)
+        self.assertAlmostEqual(pad['height'], 20 * 0.0254, places=5)
+        self.assertAlmostEqual(pad['box'][0], 90 * 0.0254, places=5)
+        self.assertAlmostEqual(pad['box'][2], 110 * 0.0254, places=5)

@@ -143,3 +143,15 @@ class SilkTest(unittest.TestCase):
         self.assertTrue(vertical_internal(p,[4,4,6,16],[20,20]))
         self.assertFalse(vertical_internal(p,[1,4,3,16],[20,20]))
         self.assertFalse(vertical_internal(p,[4,4,16,6],[20,20]))
+
+    def test_vertical_fallback_label(self):
+        from src.project.silkscreen import label
+        rows = [({'type':'COMPONENT','id':'r1'},{'attrs':{'Designator':'R10'}})]
+        parts = {'R10':dict(geometry=dict(box=(-0.6,-0.3,0.6,0.3)))}
+        # Block top, bottom, and left; leave a 1.1 mm wide x 3.0 mm tall vertical lane on the right.
+        cfg = dict(size=(10,10),edge=.1,keepouts=[
+            (0,0,5.55,4.6),(0,5.4,5.55,10),(0,4.6,4.2,5.4),(6.8,0,10,10)
+        ])
+        report = label(rows,parts,{'R10':(5,5,0)},cfg)
+        self.assertEqual(report['unresolved'],[])
+        self.assertEqual(report['angles']['R10'],90)

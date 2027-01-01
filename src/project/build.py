@@ -52,7 +52,7 @@ def documents(path):
                 read(stream)
     else:
         root = path if path.is_dir() else path.parent
-        files = [path] if path.is_file() and path.suffix.lower()=='.epru' else [
+        files = [path] if path.is_file() and path.suffix.lower() in ('.epru','.epcb2','.esch2') else [
             f for pattern in ('sch/**/*.ecfg','sch/**/*.esch2','pcb/*.epcb2') for f in sorted(root.glob(pattern))]
         for file in files:
             with file.open('rb') as stream:
@@ -63,12 +63,26 @@ def documents(path):
 def libraries(docs,attributes,records=()):
     needed = set()
     blobs = {u for k,u in docs if k=='BLOB'}
+    by_source = {}
+    for (kind,duuid),rows in docs.items():
+        if kind in ('DEVICE','SYMBOL','FOOTPRINT'):
+            for h,v in rows:
+                if h['type']=='META':
+                    src = str(v.get('source') or '').strip()
+                    if src:
+                        by_source[(kind,src)] = duuid
+                        by_source[(kind,src.split('|',1)[0])] = duuid
 
     def include(attrs):
         for field in ('Device','Symbol','Footprint'):
             value = attrs.get(field)
             if value and not value.startswith('={'):
-                needed.add((field.upper(),value))
+                key = (field.upper(),value)
+                if key not in docs:
+                    mapped = by_source.get(key) or by_source.get((field.upper(),str(value).split('|',1)[0]))
+                    if mapped:
+                        key = (field.upper(),mapped)
+                needed.add(key)
 
     def scan(value):
         if isinstance(value,dict):
@@ -642,7 +656,181 @@ return (await eda.pcb_PrimitiveVia.getAll()).map(v => [
                 viaCount=len(vias) if isinstance(vias,list) else vias)
 
 
-def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,parts):
+READ_PADS = """
+return (await eda.pcb_PrimitivePad.getAll()).map(p => ({
+  id: p.primitiveId,
+  net: p.getState_Net?.() || '',
+  layer: p.getState_Layer?.() ?? 1,
+  x: p.getState_X?.() ?? 0,
+  y: p.getState_Y?.() ?? 0,
+  rot: p.getState_Rotation?.() ?? 0,
+  pad: p.getState_Pad?.() || null,
+  hole: p.getState_Hole?.() || null,
+}));
+"""
+
+
+def _normalize_live_pads(raw_pads):
+    if not isinstance(raw_pads, list):
+        return []
+    from shapely.geometry import Polygon
+    from src.project.outline import parse_path
+    out = []
+    for p in raw_pads:
+        pad = p.get('pad') or []
+        hole = p.get('hole') or []
+        layer = int(p.get('layer') or 1)
+        net = str(p.get('net') or '')
+        item = dict(id=p['id'], net=net, netName=net, layerId=layer,
+                    x=float(p['x']), y=float(p['y']), angle=float(p.get('rot') or 0))
+        shape = str(pad[0]).upper() if pad else 'RECT'
+        item['shape'] = shape
+        if shape == 'POLYGON' and len(pad) >= 2:
+            pts, _ = parse_path(pad[1])
+            poly = Polygon(pts)
+            l, b, r, t = poly.bounds
+            item.update(width=r-l, height=t-b, _polygon=poly, _margin=0.0)
+        elif len(pad) >= 3:
+            item.update(width=float(pad[1]), height=float(pad[2]))
+        else:
+            d = float(pad[1]) if len(pad) >= 2 else 10.0
+            item.update(width=d, height=d)
+        if layer == 12 and hole:
+            htype = str(hole[0]).upper()
+            if htype == 'SLOT' and len(hole) >= 3:
+                w, h = float(hole[1]), float(hole[2])
+                item.update(holeWidth=w, holeHeight=h, drill=min(w, h))
+            elif len(hole) >= 2 and float(hole[1]) > 0:
+                d = float(hole[1])
+                item.update(drill=d, holeWidth=d, holeHeight=d)
+        out.append(item)
+    return out
+
+
+def _extract_footprint_slots(docs_pcb, pcb_rows):
+    """Extract multi-layer (layerId=12) NPTH/slot FILL primitives from component footprints in world mil coords."""
+    from shapely.geometry import Point, Polygon
+    from src.project.outline import parse_path
+    from src.project.sch_emit import instances
+    slots = []
+    for h, body, _, fields in instances(pcb_rows):
+        fp_id = fields.get('Footprint')
+        fp_rows = docs_pcb.get(('FOOTPRINT', fp_id)) if fp_id else None
+        if not fp_rows:
+            continue
+        cx, cy = float(body.get('x', 0)), float(body.get('y', 0))
+        ang = math.radians(float(body.get('angle', 0)))
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        def to_world(lx, ly):
+            return cx + lx * ca - ly * sa, cy + lx * sa + ly * ca
+
+        for fh, fv in fp_rows:
+            if fh['type'] != 'FILL' or fv.get('layerId') != 12:
+                continue
+            path = fv.get('path') or []
+            rings = path if path and isinstance(path[0], list) else [path]
+            for ring in rings:
+                if not ring:
+                    continue
+                if isinstance(ring[0], str) and ring[0].upper() == 'CIRCLE' and len(ring) >= 4:
+                    wx, wy = to_world(float(ring[1]), float(ring[2]))
+                    r = float(ring[3])
+                    slots.append(dict(
+                        id=h['id'] + fh['id'], net='', netName='', layerId=12,
+                        x=wx, y=wy, angle=0.0, shape='CIRCLE',
+                        width=2 * r, height=2 * r, drill=2 * r, holeWidth=2 * r, holeHeight=2 * r,
+                        _polygon=Point(wx, wy), _margin=r,
+                    ))
+                else:
+                    pts, _ = parse_path(ring)
+                    if len(pts) >= 3:
+                        wpts = [to_world(px, py) for px, py in pts]
+                        poly = Polygon(wpts)
+                        l, b, r_, t = poly.bounds
+                        slots.append(dict(
+                            id=h['id'] + fh['id'], net='', netName='', layerId=12,
+                            x=(l + r_) / 2, y=(b + t) / 2, angle=0.0, shape='POLYGON',
+                            width=r_ - l, height=t - b,
+                            _polygon=poly, _margin=0.0,
+                        ))
+    return slots
+
+
+def _board_polygon_mil(pcb_rows):
+    from shapely.geometry import Polygon
+    from src.project.outline import parse_path
+    board = None
+    for h, v in pcb_rows:
+        if h['type'] == 'POLY' and (v.get('layerId') == 11 or v.get('polyType') == 'BOARD_OUTLINE'):
+            path = v.get('path') or []
+            for ring in (path if path and isinstance(path[0], list) else [path]):
+                pts, _ = parse_path(ring)
+                if len(pts) >= 3:
+                    poly = Polygon(pts)
+                    board = poly if board is None else board.symmetric_difference(poly)
+    return board
+
+
+def _rewrite_pcb_file(pcb_path, docs_map):
+    for (kind, _), rows in docs_map.items():
+        if kind == 'PCB':
+            rows[:] = [(h, v) for h, v in rows if not (h['type'] == 'NET' and h.get('id') == '["NET",""]')]
+    tmp = pcb_path.with_suffix('.epcb2.tmp')
+    if tmp.exists():
+        tmp.unlink()
+    write_docs(tmp, list(docs_map.values()))
+    tmp.replace(pcb_path)
+
+
+def _apply_repair_actions(pcb_rows, actions):
+    by_id = {h['id']: (h, v) for h, v in pcb_rows if 'id' in h}
+    changed = 0
+    removed = set()
+    added = []
+    for mv in actions.get('moveVias', ()):
+        entry = by_id.get(mv['id'])
+        if entry and entry[0]['type'] == 'VIA':
+            entry[1]['centerX'] = mv['newX']
+            entry[1]['centerY'] = mv['newY']
+            changed += 1
+        for ul in mv.get('updatedLines', ()):
+            le = by_id.get(ul['id'])
+            if le and le[0]['type'] == 'LINE':
+                if ul.get('remove'):
+                    removed.add(ul['id'])
+                else:
+                    le[1].update(startX=ul['startX'], startY=ul['startY'], endX=ul['endX'], endY=ul['endY'])
+    for via in actions.get('addVias', ()):
+        added.append(record('VIA', dict(**COMMON, netName=via.get('net') or via.get('netName') or '',
+                                        centerX=float(via['x']), centerY=float(via['y']),
+                                        viaDiameter=float(via['diameter']),
+                                        holeDiameter=float(via['holeDiameter']),
+                                        viaType='NORMAL', ruleName='',
+                                        topSolderExpansion=None, bottomSolderExpansion=None,
+                                        unusedInnerLayers=[], propagationDelay=0)))
+        changed += 1
+    for rep in actions.get('replaceLines', ()):
+        if rep['removeId'] in by_id:
+            removed.add(rep['removeId'])
+            for seg in rep.get('newSegments', ()):
+                added.append(record('LINE', dict(**COMMON, netName=seg.get('net') or seg.get('netName') or '',
+                                                 layerId=int(seg['layerId']), width=float(seg['width']),
+                                                 startX=float(seg['startX']), startY=float(seg['startY']),
+                                                 endX=float(seg['endX']), endY=float(seg['endY']))))
+            changed += 1
+    for wd in actions.get('widenLines', ()):
+        entry = by_id.get(wd['id'])
+        if entry and entry[0]['type'] == 'LINE' and wd['id'] not in removed:
+            entry[1]['width'] = float(wd['newWidth'])
+            changed += 1
+    if removed or added:
+        pcb_rows[:] = [(h, v) for h, v in pcb_rows if h.get('id') not in removed] + added
+    return changed
+
+
+def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,parts,*,
+         teardrops=True,drc_repair=True,project_title=''):
     client = Editor(exe)
 
     def reopen():
@@ -653,7 +841,13 @@ def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,part
         verify_parts(client.run('return await eda.pcb_PrimitiveComponent.getAll()'),poses,pins,True)
 
     try:
+        attached_sheet = False
+        if sch and 'draw' in sch and not sch['draw'].get('nativeFrame'):
+            attached_sheet = sch_emit.attach_official_sheet(
+                client,project,sch,project_name=project_title or project.stem,write_docs=write_docs)
         result = sch_emit.verify(client,project,sch,sch.get('pins',pins),activate) if sch else {}
+        if attached_sheet:
+            result['nativeFrame'] = True
         activate(client,project,pcb)
         reopen()
         if autoroute:
@@ -661,6 +855,51 @@ def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,part
             result.update(autoRoute=status,existingPrimitiveMode='keep' if keep else 'remove')
             if status['state']=='completed':
                 reopen()
+        pcb_path = project.parent/'pcb/PCB1.epcb2'
+        clearance_mil = float((profile.get('defaultsMil') or {}).get('spacing') or 6.0)
+        live_pads = None
+        if autoroute and drc_repair and result.get('autoRoute',{}).get('state')=='completed':
+            from src.project.drc_repair import plan_repairs
+            repair_rounds = []
+            for _ in range(3):
+                findings = client.run('return await eda.pcb_Drc.check(true,false,true)') or []
+                docs_pcb = documents(pcb_path)
+                pcb_rows = docs_pcb['PCB',pcb]
+                live_pads = _normalize_live_pads(client.run(READ_PADS)) + _extract_footprint_slots(docs_pcb, pcb_rows)
+                copper_lines = [dict(v,id=h['id'],net=v.get('netName') or '')
+                                for h,v in pcb_rows
+                                if h['type']=='LINE' and v.get('layerId') in (1,2,*range(15,47))]
+                vias_list = [dict(id=h['id'],net=v.get('netName') or '',x=v['centerX'],y=v['centerY'],
+                                  diameter=v['viaDiameter'],holeDiameter=v['holeDiameter'])
+                             for h,v in pcb_rows if h['type']=='VIA']
+                wa = wiring.audit(copper_lines,profile) if copper_lines else None
+                if not findings and not (wa and wa.get('widthViolations')):
+                    break
+                actions = plan_repairs(findings,copper_lines,vias_list,live_pads,
+                                       wire_audit=wa,profile=profile,
+                                       clearance_mil=clearance_mil,
+                                       board_polygon_mil=_board_polygon_mil(pcb_rows))
+                repair_rounds.append(actions['summary'])
+                if not _apply_repair_actions(pcb_rows,actions):
+                    break
+                client.close()
+                _rewrite_pcb_file(pcb_path,docs_pcb)
+                activate(client,project,pcb)
+                verify_parts(client.run('return await eda.pcb_PrimitiveComponent.getAll()'),poses,pins,True)
+            result['drcRepair'] = dict(rounds=repair_rounds)
+        if teardrops and (autoroute or keep):
+            from src.project.teardrop import apply_teardrops_to_rows
+            docs_pcb = documents(pcb_path)
+            pcb_rows = docs_pcb['PCB',pcb]
+            if live_pads is None:
+                live_pads = _normalize_live_pads(client.run(READ_PADS)) + _extract_footprint_slots(docs_pcb, pcb_rows)
+            td = apply_teardrops_to_rows(pcb_rows,pads=live_pads,clearance_mil=clearance_mil)
+            if td['count']:
+                client.close()
+                _rewrite_pcb_file(pcb_path,docs_pcb)
+                activate(client,project,pcb)
+                verify_parts(client.run('return await eda.pcb_PrimitiveComponent.getAll()'),poses,pins,True)
+            result['teardrops'] = {k:v for k,v in td.items() if k!='records'}
         if plan:
             client.run("""
 const signalLayers=(await eda.pcb_Layer.getAllLayers()).filter(l=>l.type==="SIGNAL" && l.layerStatus===1);
@@ -693,7 +932,8 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                   report=None,eda=None,autoroute=False,keep_traces=None,route_timeout=120,
                   schematic=None,plan=None,no_schematic=False,paper='auto',redraw=False,multi_sheet: bool = False,
                   wire_policy=None,pour=None,pour_layers='auto',pour_inset=.3,
-                  target_layers=None,add_layers=False,replacements=None,adaptive_width=False,sync_3d=False):
+                  target_layers=None,add_layers=False,replacements=None,adaptive_width=False,sync_3d=False,
+                  teardrops=True,drc_repair=True,pre_route_diff=True):
     source = board_source(source,board)
     path = source.path.resolve()
     root = path.parent if path.is_file() and path.suffix.lower()=='.eprj3' else path
@@ -863,6 +1103,26 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     if sch and 'draw' in sch:
         result.update(schematicWired=False,schematicPaper=sch['draw']['paper'],
                       schematicPageCount=sch['draw']['pageCount'],nativeFrame=sch['draw']['nativeFrame'],schematicModules=sch['draw']['spec']['modules'])
+    pre_routed = False
+    if autoroute and pre_route_diff and not traced and profile.get('pairs'):
+        from src.project.diffpair import plan_diff_pairs
+        dp = plan_diff_pairs(geometry[1],poses,c,profile,enabled,
+                             clearance_mil=float((profile.get('defaultsMil') or {}).get('spacing') or 6.0))
+        result['diffPairPreRoute'] = dict(pairs=dp['pairs'],skipped=dp['skipped'],
+                                          lineCount=len(dp['lines']),viaCount=len(dp['vias']))
+        if dp['lines'] or dp['vias']:
+            for seg in dp['lines']:
+                rows.append(record('LINE',dict(**COMMON,netName=seg['netName'],layerId=int(seg['layerId']),
+                                               width=float(seg['width']),startX=float(seg['startX']),
+                                               startY=float(seg['startY']),endX=float(seg['endX']),
+                                               endY=float(seg['endY']))))
+            for via in dp['vias']:
+                rows.append(record('VIA',dict(**COMMON,netName=via['netName'],centerX=float(via['x']),
+                                              centerY=float(via['y']),viaDiameter=float(via['diameter']),
+                                              holeDiameter=float(via['holeDiameter']),viaType='NORMAL',
+                                              ruleName='',topSolderExpansion=None,bottomSolderExpansion=None,
+                                              solderMaskMode='OPEN')))
+            pre_routed = True
     result['replacedComponents'] = [
         dict(ref=r,oldLcsc=i['lcsc'],newLcsc=i['resolvedLcsc'],oldPackage=i['package'],
              newPackage=i['resolvedAttrs'].get('Supplier Footprint') or i['targetPackage'],newMpn=i['resolvedMpn'])
@@ -905,8 +1165,10 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     result['assemblyMap'] = str(out/'assembly.svg')
     result['offlineVerified'] = True
     if eda:
-        keep = traced if keep_traces is None else keep_traces
-        result.update(live(eda,project,pcb,poses,pins,autoroute,keep,route_timeout,profile,regions,sch,by_ref))
+        keep = (traced or pre_routed) if keep_traces is None else keep_traces
+        result.update(live(eda,project,pcb,poses,pins,autoroute,keep,route_timeout,profile,regions,sch,by_ref,
+                           teardrops=teardrops,drc_repair=drc_repair,
+                           project_title=inspect_project(source).get('title') or name))
         result['routed'] = bool((autoroute or traced) and result['ratlineCount']==0
                                 and not result['connectionErrors'] and result.get('autoRoute',{}).get('state','completed')=='completed')
     if report is not None:
@@ -932,6 +1194,12 @@ def main(argv=None):
     parser.add_argument('--no-schematic',action='store_true')
     parser.add_argument('--adaptive-width',action='store_true',help='细间距或四层及以上板按工艺下限调整信号线宽')
     parser.add_argument('--sync-3d',action='store_true',help='按 LCSC 编号向国内立创库同步海外/旧版工程缺失或失效的 3D 模型')
+    parser.add_argument('--no-teardrops',dest='teardrops',action='store_false',default=True,
+                        help='关闭默认泪滴生成（默认自动布线后启用净距校验泪滴）')
+    parser.add_argument('--no-drc-repair',dest='drc_repair',action='store_false',default=True,
+                        help='关闭自动布线后的原生 DRC 闭环自动修复')
+    parser.add_argument('--no-pre-route-diff',dest='pre_route_diff',action='store_false',default=True,
+                        help='关闭自动布线前的耦合差分对预布线')
     parser.add_argument('--wire-policy',type=Path,help='逐网线宽及差分对规则 JSON')
     stack = parser.add_mutually_exclusive_group()
     stack.add_argument('--target-layers',type=int,choices=(2,4,6),help='指定目标铜层数，禁止降层')

@@ -12,6 +12,71 @@ from src.schematic.schematic_cli import READ_NETS, fix_no_connect, intersects
 ID = 'Unique ID'
 REF = 'Designator'
 PAPERS = {'A4':(1170,825),'A3':(1655,1170),'A2':(2340,1655),'A1':(3310,2340)}
+SYSTEM_LIB = '0819f05c4eef4c71ace90d822a990e87'
+SHEET_DEVICES = {
+    'A4': ('4b872d674c0b4b0e8ede0a73cf1a0316', 'f2baecf085944dad81faf9a0fd6bfcea'),
+    'A3': ('25d1e29c59cf4041907f5908f56317a1', '6f8cc47a30c240bbb979c211cee8d9f2'),
+    'A2': ('403fe38fcc5c4d09a1443ba4a2edcd5d', '174356fb8deb4a2da0aa9191718b2cac'),
+    'A1': ('8b20f4f302a246fda8dceab71edc9d09', '133a1fa22f08420f8c4c8a01505657c9'),
+}
+MODULE_STROKE_WIDTH = 3
+MODULE_STROKE_COLOR = '#CC0000'
+MODULE_TITLE_SIZE = 24
+MODULE_TITLE_COLOR = '#CC0000'
+MODULE_HEADER_HEIGHT = 46
+
+
+def net_label_font_size(net, pitch=None):
+    """Scale schematic net-label font size down for long names or tight pin pitch to avoid overlap."""
+    n = len(str(net or ''))
+    if n <= 4:
+        size = 9
+    elif n <= 7:
+        size = 8
+    elif n <= 10:
+        size = 7
+    elif n <= 13:
+        size = 6
+    else:
+        size = 5
+    if pitch is not None and pitch <= 10.5:
+        size = min(size, 7 if n <= 5 else (6 if n <= 9 else 5))
+    elif pitch is not None and pitch <= 15.5:
+        size = min(size, 8 if n <= 6 else (7 if n <= 10 else 6))
+    return size
+
+
+def format_net_labels(path, wire_pitches=None):
+    """Apply adaptive font sizes to WIRE NET attributes saved in a .esch2 file."""
+    path = Path(path)
+    if not path.is_file():
+        return 0
+    pitches = wire_pitches or {}
+    lines = path.read_text('utf-8-sig').splitlines()
+    out = []
+    changed = 0
+    for line in lines:
+        if not line.strip() or '||' not in line:
+            out.append(line)
+            continue
+        head_s, raw = line.split('||', 1)
+        h = json.loads(head_s)
+        if h.get('type') == 'ATTR':
+            tail = raw.endswith('|')
+            v = json.loads(raw[:-1] if tail else raw)
+            if isinstance(v, dict) and v.get('key') == 'NET' and v.get('value'):
+                fs = net_label_font_size(v['value'], pitches.get(v.get('parentId')))
+                if v.get('fontSize') != fs:
+                    v['fontSize'] = fs
+                    changed += 1
+                    line = json.dumps(h, ensure_ascii=False, separators=(',', ':')) + '||' + json.dumps(
+                        v, ensure_ascii=False, separators=(',', ':')) + ('|' if tail else '')
+        out.append(line)
+    if changed:
+        tmp = path.with_suffix('.esch2.tmp')
+        tmp.write_text('\n'.join(out) + '\n', encoding='utf8')
+        tmp.replace(path)
+    return changed
 
 
 def meta(rows):
@@ -106,7 +171,18 @@ def arrange(groups,boxes,paper='auto',multi_sheet: bool = False):
     groups = [(g['name'],[r for r in g['refs'] if r in boxes]) for g in groups]
     for _,refs in groups:
         refs.sort(key=lambda r:(-cells[r][1],-cells[r][0],r))
-    groups.sort(key=lambda g:-sum(math.prod(cells[r]) for r in g[1]))
+    def _group_rank(g):
+        name, items = g
+        if any(k in name for k in ('主控', 'MCU', '核心', 'Core')):
+            tier = 0
+        elif any(k in name for k in ('电源', '稳压', 'Power')):
+            tier = 1
+        elif any(k in name for k in ('辅助', '其他', 'Other')):
+            tier = 3
+        else:
+            tier = 2
+        return (tier, -sum(math.prod(cells[r]) for r in items), name)
+    groups.sort(key=_group_rank)
     refs = [r for _,items in groups for r in items]
     if len(refs)!=len(boxes) or set(refs)!=boxes.keys():
         raise ValueError('原理图分区位号重复或缺失')
@@ -116,6 +192,9 @@ def arrange(groups,boxes,paper='auto',multi_sheet: bool = False):
         width,height = PAPERS[size]
         if sum(math.prod(cells[r]) for r in subset)>(width-50)*(height-115):
             return None
+        top_plan = pack_top_rows(batch,subset,cells,size)
+        if top_plan:
+            return top_plan
         candidates = [pack_modules(batch,subset,cells,size,mode)
                       for mode in ('compact','row','column')]
         def total(plan):
@@ -173,6 +252,202 @@ def arrange(groups,boxes,paper='auto',multi_sheet: bool = False):
     return combine(plans)
 
 
+def _module_variants(refs, boxes, cells, max_w, pad_x=16, pad_y=12):
+    """Build clean column-based bounding options for a module with breathing padding."""
+    opts = []
+    max_cols = min(len(refs), max(1, int((max_w - 2 * pad_x) // 100)))
+    for cols in range(1, max_cols + 1):
+        stacks = [[] for _ in range(cols)]
+        heights = [0] * cols
+        for ref in refs:
+            j = min(range(cols), key=heights.__getitem__)
+            stacks[j].append(ref)
+            heights[j] += cells[ref][1]
+        body_h = max(heights)
+        col_widths = [max(cells[r][0] for r in st) for st in stacks]
+        body_w = sum(col_widths)
+        w = body_w + 2 * pad_x
+        h = body_h + MODULE_HEADER_HEIGHT + pad_y
+        if w > max_w:
+            continue
+        anchors = {}
+        cx = pad_x
+        for stack, used, dx in zip(stacks, heights, col_widths):
+            # Place parts top-to-bottom within each column (higher y first in y-up coords).
+            cy = pad_y + body_h - (body_h - used) / 2
+            for r in stack:
+                dy = cells[r][1]
+                a, b, c_, d = boxes[r]
+                cy -= dy
+                anchors[r] = (cx + (dx - a - c_) / 2, cy + (dy - b - d) / 2)
+            cx += dx
+        opts.append(dict(w=w, h=h, body_w=body_w, body_h=body_h, anchors=anchors, cols=cols))
+    return opts
+
+
+def pack_top_rows(groups, boxes, cells, paper):
+    """Arrange modules in top-aligned horizontal rows (left-to-right, top-to-bottom) with balanced sheet distribution."""
+    width, height = PAPERS[paper]
+    x_min, x_max = 35.0, width - 35.0
+    y_min, y_max = 35.0, height - 90.0
+    usable_w, usable_h = x_max - x_min, y_max - y_min
+    tb = [width - 725, 0, 725, 205]
+    active_groups = [(name, refs) for name, refs in groups if refs]
+    if not active_groups:
+        return None
+    # Precompute candidate shapes per module.
+    per_mod = []
+    for name, refs in active_groups:
+        variants = _module_variants(refs, boxes, cells, usable_w)
+        if not variants:
+            return None
+        per_mod.append((name, refs, variants))
+
+    # Try both semantic order and core-first + largest-upper order so wide modules sit cleanly in upper rows.
+    area_order = sorted(per_mod, key=lambda item: (
+        0 if any(k in item[0] for k in ('主控', 'MCU', '核心', 'Core')) else 1,
+        -sum(math.prod(cells[r]) for r in item[1]),
+        item[0],
+    ))
+    orderings = [per_mod] if area_order == per_mod else [per_mod, area_order]
+    by_name = {n: vs_ for n, _, vs_ in per_mod}
+
+    best_plan = None
+    best_score = None
+    # Try several target row heights / aspect ratios so modules spread cleanly into balanced rows.
+    for mod_seq in orderings:
+        for target_h in (usable_h * 0.44, usable_h * 0.56, usable_h * 0.34, usable_h * 0.72, usable_h):
+            for aspect_bias in (1.5, 2.2, 1.0):
+                chosen = []
+                for name, refs, variants in mod_seq:
+                    def vscore(v):
+                        over_h = max(0.0, v['h'] - target_h) * 3.0
+                        ratio_pen = abs(math.log(max(0.2, v['w'] / max(1.0, v['h'])) / aspect_bias)) * 45.0
+                        return (over_h + ratio_pen, v['w'] * v['h'])
+                    chosen.append((name, refs, min(variants, key=vscore)))
+
+                # Partition into horizontal rows (left-to-right, top-to-bottom).
+                min_col_gap = 20.0
+                rows = []
+                cur_row = []
+                cur_w = 0.0
+                for item in chosen:
+                    w_i = item[2]['w']
+                    need = w_i if not cur_row else (cur_w + min_col_gap + w_i)
+                    if cur_row and need > usable_w:
+                        rows.append(cur_row)
+                        cur_row = [item]
+                        cur_w = w_i
+                    else:
+                        cur_row.append(item)
+                        cur_w = need
+                if cur_row:
+                    rows.append(cur_row)
+
+                row_hs = [max(it[2]['h'] for it in row) for row in rows]
+                min_row_gap = 20.0
+                total_h = sum(row_hs) + min_row_gap * max(0, len(rows) - 1)
+                if total_h > usable_h:
+                    continue
+
+                spare_y = usable_h - total_h
+                row_gap = min(50.0, min_row_gap + spare_y / max(1, len(rows) + 0.5))
+                used_y = sum(row_hs) + row_gap * max(0, len(rows) - 1)
+                top_pad = min(30.0, max(0.0, (usable_h - used_y) * 0.28))
+
+                cur_top = y_max - top_pad
+                modules = []
+                positions = {}
+                valid = True
+                row_fills = []
+                for r_idx, (row, rh) in enumerate(zip(rows, row_hs)):
+                    row_bottom = cur_top - rh
+                    # Only restrict right edge if this row actually dips into the title block band (y < 206).
+                    avail_right = (width - 735.0) if row_bottom < 206.0 else x_max
+                    row_avail_w = avail_right - x_min
+                    sum_w = sum(it[2]['w'] for it in row)
+                    if sum_w + min_col_gap * max(0, len(row) - 1) > row_avail_w:
+                        narrowed = []
+                        for name, refs, _ in row:
+                            vs = [v for v in by_name[name]
+                                  if v['h'] <= rh + 40 and cur_top - v['h'] >= y_min]
+                            if not vs:
+                                valid = False
+                                break
+                            narrowed.append((name, refs, min(vs, key=lambda v: v['w'])))
+                        if not valid:
+                            break
+                        row = narrowed
+                        rh = max(it[2]['h'] for it in row)
+                        if cur_top - rh < y_min:
+                            valid = False
+                            break
+                        sum_w = sum(it[2]['w'] for it in row)
+                        if sum_w + min_col_gap * max(0, len(row) - 1) > row_avail_w:
+                            valid = False
+                            break
+
+                    n = len(row)
+                    spare_x = row_avail_w - sum_w
+                    if n == 1:
+                        col_gap = 0.0
+                        extra_w = min(spare_x, row[0][2]['w'] * 0.25)
+                        box_ws = [row[0][2]['w'] + extra_w]
+                        cur_x = x_min + (row_avail_w - box_ws[0]) * 0.5 if len(rows) == 1 else x_min
+                    else:
+                        col_gap = min(44.0, max(min_col_gap, spare_x * 0.35 / (n - 1)))
+                        rem_x = max(0.0, spare_x - col_gap * (n - 1))
+                        caps = [it[2]['w'] * 0.35 for it in row]
+                        cap_sum = sum(caps) or 1.0
+                        scale = min(1.0, rem_x / cap_sum)
+                        box_ws = [it[2]['w'] + cap * scale for it, cap in zip(row, caps)]
+                        leftover = row_avail_w - sum(box_ws) - col_gap * (n - 1)
+                        if leftover > 0:
+                            col_gap += min(28.0, leftover / (n - 1))
+                        cur_x = x_min
+
+                    row_fills.append((sum(box_ws) + col_gap * max(0, n - 1)) / max(1.0, usable_w))
+                    for (name, refs, opt), bw in zip(row, box_ws):
+                        bh = rh
+                        by = cur_top - bh
+                        if cur_x + bw > width - 725 and by < 206:
+                            bh = max(opt['h'], cur_top - 210)
+                            by = cur_top - bh
+                        bx = round(cur_x / 5) * 5
+                        by = round(by / 5) * 5
+                        bw_r = round(bw / 5) * 5
+                        bh_r = round((cur_top - by) / 5) * 5
+                        box = [bx, by, bw_r, bh_r]
+                        if bx < 25 or by < 25 or bx + bw_r > width - 25 or by + bh_r > height - 90 or intersects(box, tb):
+                            valid = False
+                            break
+                        if any(intersects(box, m['box']) for m in modules):
+                            valid = False
+                            break
+                        dx_pad = (bw_r - opt['w']) / 2.0
+                        dy_pad = (bh_r - opt['h']) / 2.0
+                        parts = {
+                            r: [round((bx + ax + dx_pad) / 5) * 5, round((by + ay + dy_pad) / 5) * 5]
+                            for r, (ax, ay) in opt['anchors'].items()
+                        }
+                        modules.append(dict(name=name, parts=parts, box=box))
+                        positions.update(parts)
+                        cur_x += bw + col_gap
+                    if not valid:
+                        break
+                    cur_top -= rh + row_gap
+
+                if valid and positions.keys() == boxes.keys():
+                    fill_var = max(row_fills) - min(row_fills) if len(row_fills) > 1 else 0.0
+                    used_frac_y = used_y / usable_h
+                    balance_pen = fill_var * 1.5 + abs(used_frac_y - 0.78) * 1.2 + len(rows) * 0.15
+                    if best_score is None or balance_pen < best_score:
+                        best_score = balance_pen
+                        best_plan = dict(paper=paper, dimensions=[width, height],
+                                         positions=positions, spec=dict(modules=modules))
+    return best_plan
+
+
 def pack_modules(groups,boxes,cells,paper,mode):
     width,height = PAPERS[paper]
     modules,positions = [],{}
@@ -200,7 +475,7 @@ def pack_modules(groups,boxes,cells,paper,mode):
                     anchors[r] = (w+(dx-a-c)/2,offset+(dy-b-d)/2)
                     offset += dy
                 w += dx
-            h = y+30
+            h = y+MODULE_HEADER_HEIGHT
             for x in {25,*(l+u+10 for l,t,u,v in placed)}:
                 for y in {25,215,height-90-h,*(t+v+10 for l,t,u,v in placed),*(t+v-h for l,t,u,v in placed)}:
                     box = [x,y,w,h]
@@ -251,6 +526,33 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replaceme
         identities.add(ident)
         if replacements and ref in replacements:
             replace_instance(chosen[ref],replacements[ref],docs,True)
+        else:
+            dev_rows = docs.get(('DEVICE',chosen[ref][3].get('Device')),[])
+            dev_attrs = (meta(dev_rows).get('attributes') or {})
+            dev_name = dev_attrs.get('Name')
+            pcb_fp = part[3].get('Footprint')
+            dev_fp = dev_attrs.get('Footprint')
+            for _,av in chosen[ref][2]:
+                if av['key']=='Name' and isinstance(dev_name,str) and dev_name.startswith('={') and av.get('value')!=dev_name:
+                    old_name = av.get('value')
+                    av['value'] = dev_name
+                    chosen[ref][3]['Name'] = dev_name
+                    if (part[1].get('attrs') or {}).get('Name')==old_name:
+                        part[1]['attrs']['Name'] = dev_name
+                        part[3]['Name'] = dev_name
+                    for _,pav in part[2]:
+                        if pav['key']=='Name' and pav.get('value')==old_name:
+                            pav['value'] = dev_name
+                            part[3]['Name'] = dev_name
+                elif av['key']=='Footprint' and not av.get('value'):
+                    target_fp = pcb_fp or dev_fp
+                    if target_fp:
+                        av['value'] = target_fp
+                        chosen[ref][3]['Footprint'] = target_fp
+            if pcb_fp and dev_fp and dev_fp!=pcb_fp and ('FOOTPRINT',pcb_fp) in docs:
+                for dh,dv in dev_rows:
+                    if dh['type']=='META' and isinstance(dv.get('attributes'),dict):
+                        dv['attributes']['Footprint'] = pcb_fp
         sync(chosen[ref],ref,ident)
     boxes = {r:bbox(docs,item) for r,item in chosen.items()}
     bodies,vertical = {},{}
@@ -279,11 +581,15 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replaceme
         reserved[r] = (l,b-lower,u,t+upper)
     draw = arrange(groups,reserved,paper,multi_sheet)
     sch = header('SCH','Main')
+    paper_name = draw.get('paper')
     frame = next((item for _,items in pages for item in items
-                  if item[3].get('Page Size') and item[3].get('Width') and not item[3].get(REF)),None)
+                  if item[3].get('Page Size') and not item[3].get(REF)
+                  and (item[3].get('Width') or str(item[3].get('Page Size')).upper()==paper_name)),None)
     draw['nativeFrame'] = bool(frame)
+    draw['sheetSpec'] = None if frame else SHEET_DEVICES.get(paper_name)
     output = []
     for plan in draw.get('pages',[draw]):
+        plan['sheetSpec'] = draw['sheetSpec']
         parts = {r:item for r,item in chosen.items() if r in plan['positions']}
         output.append(_emit_page(sch,plan,frame,parts,pcb,bodies,boxes,vertical))
         for ref in parts.keys() & (replacements or {}).keys():
@@ -319,7 +625,7 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
             for head,a in attrs:
                 head['id'] = uid()
                 a['parentId'] = new_id
-        shift = width-float(fields['Width'])
+        shift = width-float(fields['Width']) if fields.get('Width') else 0
         values = {'Page Size':draw['paper'],'Size':draw['paper'],'Width':str(width),'Height':str(height)}
         for key in values.keys() & (v.get('attrs') or {}).keys():
             v['attrs'][key] = values[key]
@@ -327,11 +633,11 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
         for head,a in attrs:
             if a['key'] in values:
                 a['value'] = values[a['key']]
-            if a.get('x') is not None:
+            if shift and a.get('x') is not None:
                 a['x'] += shift
             page.append((head,a))
     else:
-        page.append((dict(type='RECT',id=uid()),dict(dotX1=0,dotY1=height,dotX2=width,dotY2=0,
+        page.append((dict(type='RECT',id='__FALLBACK_FRAME__'),dict(dotX1=0,dotY1=height,dotX2=width,dotY2=0,
                     radiusX=0,radiusY=0,rotation=0,strokeWidth=1,strokeColor='#445566',
                     fillColor=None,locked=True,yAxisDirection='up')))
     draw['nativeFrame'] = bool(frame)
@@ -339,11 +645,11 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
         x,y,w,h = module['box']
         module['title'] = f"{index}  {module['name']}"
         page.append((dict(type='RECT',id=uid()),dict(dotX1=x,dotY1=y+h,dotX2=x+w,dotY2=y,
-                    radiusX=0,radiusY=0,rotation=0,strokeColor='#62939f',fillColor=None,
-                    strokeWidth=1,locked=False,yAxisDirection='up')))
-        page.append((dict(type='TEXT',id=uid()),dict(x=x+10,y=y+h-24,rotation=0,
-                    value=module['title'],fontSize=14,fontWeight=True,align='LEFT_BOTTOM',
-                    color='#006e69',fillColor='#006e69',yAxisDirection='up')))
+                    radiusX=0,radiusY=0,rotation=0,strokeColor=MODULE_STROKE_COLOR,fillColor=None,
+                    strokeWidth=MODULE_STROKE_WIDTH,locked=False,yAxisDirection='up')))
+        page.append((dict(type='TEXT',id=uid()),dict(x=x+12,y=y+h-34,rotation=0,
+                    value=module['title'],fontSize=MODULE_TITLE_SIZE,fontWeight=True,align='LEFT_BOTTOM',
+                    color=MODULE_TITLE_COLOR,fillColor=MODULE_TITLE_COLOR,yAxisDirection='up')))
     for idx,(ref,(h,v,attrs,fields)) in enumerate(chosen.items(),2 if frame else 1):
         channel = f'${number}I{idx}'
         sync(pcb[ref],ref,fields[ID],channel)
@@ -546,15 +852,138 @@ def _label_page(docs,page,plan,pins,seen):
             dx,dy = ((-1,0),(0,-1),(1,0),(0,1))[angle//90]
             distance = 35 if dx else 20
             ex,ey = px+dx*distance,py+dy*distance
-            if not (l+3<=ex<=l+w-3 and b+3<=ey<=b+height-33):
+            if not (l+3<=ex<=l+w-3 and b+3<=ey<=b+height-(MODULE_HEADER_HEIGHT-2)):
                 raise ValueError(f'{ref} 引脚 {num} 引线超出分区')
+            same_side = [math.hypot((v['x']-ov['x']), (v['y']-ov['y']))
+                         for oh,ov in rows if oh['type']=='PIN' and oh['id']!=key
+                         and ov.get('partId')==body.get('partId') and ov.get('rotation',0)%360==angle]
+            pitch = min(same_side) if same_side else None
             wire = add('WIRE',zIndex=len(records))
             add('LINE',startX=px,startY=py,endX=ex,endY=ey,lineGroup=wire,yAxisDirection='up')
             add('ATTR',parentId=wire,key='NET',value=net,keyVisible=False,valueVisible=True,
+                fontSize=net_label_font_size(net,pitch),
                 x=(px+ex)/2,y=(py+ey)/2,rotation=0 if dx else 90,yAxisDirection='up')
             add('ATTR',parentId=wire,key='Relevance',value='[]',x=None,y=None,yAxisDirection='up')
     page.extend(records)
     return sum(h['type']=='WIRE' for h,v in records)
+
+
+def attach_official_sheet(client, project, sch, project_name='', write_docs=None):
+    """Fetch official JLCEDA Pro Sheet-Symbol_<paper> so redrawn pages always use a real drawing sheet."""
+    draw = sch.get('draw') if sch else None
+    if not draw or draw.get('nativeFrame') or not draw.get('sheetSpec') or client is None:
+        return False
+    dev_src_uuid, sym_src_uuid = draw['sheetSpec']
+    paper = draw['paper']
+    import time
+    client.open()
+    try:
+        sym_text = None
+        for attempt in range(4):
+            if attempt:
+                time.sleep(1.5)
+            try:
+                sym_text = client.run(
+                    'return await eda.lib_Symbol.getDocumentSource(__CLI__.args.s, __CLI__.args.lib);',
+                    s=sym_src_uuid, lib=SYSTEM_LIB)
+                if sym_text:
+                    break
+            except ValueError:
+                if attempt == 3:
+                    raise
+    finally:
+        client.close()
+    if not isinstance(sym_text, str) or '||' not in sym_text:
+        return False
+    local_sym, local_dev = uid(), uid()
+    sym_docs = []
+    cur_doc = None
+    part_id = 'pid8a0e77bacb214e'
+    attr_templates = {}
+    for line in sym_text.splitlines():
+        if not line.strip():
+            continue
+        head_s, raw = line.strip().split('||', 1)
+        h, v = json.loads(head_s), json.loads(raw.removesuffix('|') or 'null')
+        if v is None:
+            continue
+        if h['type'] == 'DOCHEAD':
+            if v.get('docType') == 'SYMBOL':
+                v['uuid'] = local_sym
+            cur_doc = [(h, v)]
+            sym_docs.append(cur_doc)
+            continue
+        if cur_doc is None:
+            continue
+        if h['type'] == 'PART':
+            part_id = h['id']
+        elif h['type'] == 'ATTR' and v.get('key'):
+            attr_templates[v['key']] = v
+        cur_doc.append((h, v))
+    for doc in sym_docs:
+        if doc and doc[0][1].get('docType') == 'SYMBOL':
+            has_meta = any(h['type'] == 'META' for h, _ in doc)
+            if not has_meta:
+                doc.append((dict(type='META', id='META'), dict(
+                    title=f'Sheet-Symbol_{paper}', description='', tags=[], docType=20,
+                    source=f'{sym_src_uuid}|{SYSTEM_LIB}')))
+            else:
+                for h, v in doc:
+                    if h['type'] == 'META':
+                        v.update(title=f'Sheet-Symbol_{paper}', docType=20,
+                                 source=f'{sym_src_uuid}|{SYSTEM_LIB}')
+    dev_rows = [
+        (dict(type='DOCHEAD'), dict(docType='DEVICE', uuid=local_dev, client=uid(), user={}, editVersion='4.1.128')),
+        (dict(type='META', id='META'), dict(
+            title=f'Sheet-Symbol_{paper}', tags=['特殊器件', '图纸'],
+            source=f'{dev_src_uuid}|{SYSTEM_LIB}', images=[''],
+            attributes={'Symbol': local_sym, 'Page Size': paper, 'Device': '', 'Footprint': '',
+                        'Add into BOM': 'no', 'Convert to PCB': 'no',
+                        '@Project Name': '', '@Schematic Name': '', '@Page Name': '',
+                        '@Page No': '', '@Page Count': '', '@Create Date': '', '@Update Date': '',
+                        'Company': '', 'Drawed': '', 'Reviewed': '', 'Part Number': '',
+                        'Version': 'V1.0', 'Description': ''})),
+    ]
+    total_pages = len(sch['pages'])
+    for i, page in enumerate(sch['pages']):
+        page[:] = [(h, v) for h, v in page if h.get('id') != '__FALLBACK_FRAME__']
+        comp_id = uid()
+        comp = (dict(type='COMPONENT', id=comp_id),
+                dict(partId=part_id, x=0, y=0, rotation=0, isMirror=False, attrs={}, zIndex=None))
+        values = {
+            'Symbol': local_sym, 'Device': local_dev, 'Footprint': '',
+            'Add into BOM': 'no', 'Convert to PCB': 'no',
+            'Page Size': paper, '@Project Name': project_name or 'PCB-Mini',
+            '@Schematic Name': 'Main', '@Page Name': meta(page).get('title', 'Parts'),
+            '@Page No': str(i + 1), '@Page Count': str(total_pages), 'Version': 'V1.0',
+        }
+        sheet_records = [comp]
+        for key, val in values.items():
+            tpl = attr_templates.get(key) or {}
+            sheet_records.append((dict(type='ATTR', id=uid()), dict(
+                parentId=comp_id, key=key, value=val,
+                x=tpl.get('x'), y=tpl.get('y'), rotation=tpl.get('rotation', 0),
+                color=tpl.get('color'), fontFamily=tpl.get('fontFamily'),
+                fontSize=tpl.get('fontSize'), fontWeight=tpl.get('fontWeight'),
+                italic=tpl.get('italic'), underline=tpl.get('underline'),
+                align=tpl.get('align'), keyVisible=False,
+                valueVisible=bool(tpl.get('valueVisible', key not in ('Symbol', 'Device', 'Footprint', 'Add into BOM', 'Convert to PCB'))),
+                locked=False, zIndex=tpl.get('zIndex', -1))))
+        page.extend(sheet_records)
+        if 'files' in sch and i < len(sch['files']):
+            sch['files'][i] = [dev_rows, *sym_docs, *sch['files'][i]]
+            if project is not None and write_docs is not None:
+                parent = next(doc for doc in sch['schemas'] if doc[0][1]['uuid'] == meta(page)['schematic'])
+                sch_path = Path(project).parent / 'sch' / meta(parent)['title'] / (meta(page)['title'] + '.esch2')
+                tmp = sch_path.with_suffix('.esch2.tmp')
+                if tmp.exists():
+                    tmp.unlink()
+                write_docs(tmp, sch['files'][i])
+                tmp.replace(sch_path)
+    draw['nativeFrame'] = True
+    for plan in draw.get('pages', [draw]):
+        plan['nativeFrame'] = True
+    return True
 
 
 def write(root,profile,sch,board,stamp,write_docs):
@@ -600,6 +1029,7 @@ def write(root,profile,sch,board,stamp,write_docs):
 DRAW = """
 const {spec,positions,nets}=__CLI__.args;
 const expectedNcYs={};
+const wirePitches={};
 for(const c of await eda.sch_PrimitiveComponent.getAll()){
     if(c.componentType==="sheet")continue;
     const r=c.designator;
@@ -613,14 +1043,23 @@ for(const c of await eda.sch_PrimitiveComponent.getAll()){
             if(!(await eda.sch_PrimitivePin.modify(p.primitiveId,{noConnected:true}))?.noConnected)
                 throw Error("未接脚标记失败 "+r);
         }else{
-            const a=p.rotation*Math.PI/180,len=pins.length<=3?30:35;
+            let minPitch=null;
+            for(const o of pins){
+                if(o.primitiveId===p.primitiveId || (o.rotation%360)!==(p.rotation%360))continue;
+                const d=Math.hypot(p.x-o.x,p.y-o.y);
+                if(minPitch===null || d<minPitch)minPitch=d;
+            }
+            const a=p.rotation*Math.PI/180;
+            const baseLen=pins.length<=3?30:35;
+            const len=Math.min(45,Math.max(baseLen,Math.ceil((net.length*3.2+10)/5)*5));
             const coords=[p.x,p.y,p.x+Math.round(Math.cos(a)*len),p.y+Math.round(Math.sin(a)*len)];
             const wire=await eda.sch_PrimitiveWire.create(coords,net);
             if(!wire || wire.net!==net)throw Error("引线创建失败 "+net);
+            if(wire.primitiveId && minPitch!==null)wirePitches[wire.primitiveId]=minPitch;
         }
     }
 }
-return {saved:await eda.sch_Document.save(),expectedNcYs};
+return {saved:await eda.sch_Document.save(),expectedNcYs,wirePitches};
 """
 
 
@@ -641,6 +1080,7 @@ def verify(client,project,sch,pins,activate):
             parent = next(doc for doc in sch['schemas'] if doc[0][1]['uuid']==meta(page)['schematic'])
             path = project.parent/'sch'/meta(parent)['title']/(meta(page)['title']+'.esch2')
             fix_no_connect(path,drawn.get('expectedNcYs',{}))
+            format_net_labels(path,drawn.get('wirePitches'))
     multi = len(sch['pages']) > 1
     for i in range(len(sch['pages']) - 1, -1, -1):
         page = sch['pages'][i]

@@ -133,15 +133,40 @@ def footprint(rows):
         if kind!='PAD':
             continue
         shape = v['defaultPad']
-        w,h = shape['width']*MM,shape['height']*MM
-        if min(w,h)<=0 or shape.get('padType') not in ('RECT','OVAL','ELLIPSE') or v.get('specialPad'):
+        pad_type = shape.get('padType')
+        if v.get('specialPad'):
             raise ValueError('不支持的焊盘形状')
         x = (v['centerX']+v.get('padOffsetX',0))*MM
         y = -(v['centerY']+v.get('padOffsetY',0))*MM
         angle = v.get('padAngle',0)
-        box = transform((-w/2,-h/2,w/2,h/2),x,y,angle)
+        if pad_type=='POLYGON':
+            raw_path = shape.get('path')
+            if not raw_path:
+                raise ValueError('不支持的焊盘形状')
+            poly_pts = []
+            margin = 0
+            for path in raw_path if isinstance(raw_path[0],list) else [raw_path]:
+                pts,curved = parse_path(path)
+                if curved:
+                    margin = max(margin,TOL)
+                poly_pts.extend((finite(px,'x')*MM,-finite(py,'y')*MM) for px,py in pts)
+            if not poly_pts:
+                raise ValueError('不支持的焊盘形状')
+            if angle:
+                cx0,cy0 = v['centerX']*MM,-v['centerY']*MM
+                poly_pts = [(cx0+dx,cy0+dy) for dx,dy in (rotate((px-cx0,py-cy0),angle) for px,py in poly_pts)]
+            l,t,r,b = bounds(poly_pts)
+            box = (round(l-margin,7),round(t-margin,7),round(r+margin,7),round(b+margin,7))
+            w,h = round(box[2]-box[0],7),round(box[3]-box[1],7)
+            if min(w,h)<=0:
+                raise ValueError('不支持的焊盘形状')
+        else:
+            w,h = shape['width']*MM,shape['height']*MM
+            if min(w,h)<=0 or pad_type not in ('RECT','OVAL','ELLIPSE'):
+                raise ValueError('不支持的焊盘形状')
+            box = transform((-w/2,-h/2,w/2,h/2),x,y,angle)
         pads.append(dict(pin=str(v['num']),center=[x,y],box=box,layer=v.get('layerId'),
-                         width=w,height=h,angle=angle,shape=shape['padType'],
+                         width=w,height=h,angle=angle,shape=pad_type,
                          plated=v.get('plated',False),drill=(v.get('hole') or {}).get('width',0)*MM))
     if not body or not pads:
         raise ValueError('缺少 48 层外形或焊盘')

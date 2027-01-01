@@ -73,38 +73,39 @@ def choices(box,attr,ref,boxes,c,*,fonts=None,owner=None):
     original = attr.get('fontSize') or 40
     for font in fonts or sorted({original,min(32,original),min(24,original)},reverse=True):
         stroke = min((attr.get('strokeWidth') or 6),font/6)
-        w,h = (font*.86*len(ref)+2*stroke)*MM,(font+2*stroke)*MM
-        dx,dy = w/2,h/2
+        tw,th = (font*.86*len(ref)+2*stroke)*MM,(font+2*stroke)*MM
         steps = min(28,max(3,int(max(r-l,b-t)/.9)))
-        for gap in (.11,.35,.65,.95,1.25):
-            # Include tangencies at the component corners even between grid steps.
-            offsets = [.45*i for i in range(-steps,steps+1)]
-            for extent in ((b-t)/2+dy,(r-l)/2+dx):
-                offsets.extend((extent+gap,-extent-gap))
-            for offset in offsets:
-                positions = [('top',cx+offset,t-gap-dy),('bottom',cx+offset,b+gap+dy),
-                             ('left',l-gap-dx,cy+offset),('right',r+gap+dx,cy+offset)]
-                if owner is not None and offset==0 and gap==.11:
-                    positions.append(('middle',cx,cy))
-                for side,x,y in positions:
-                    rect = (x-dx,y-dy,x+dx,y+dy)
-                    if side=='middle' and (not (l<=rect[0] and rect[2]<=r and t<=rect[1] and rect[3]<=b)
-                                           or any(separation(q,rect)<.1 for q in owner)):
-                        continue
-                    if separation(box,rect)>gap+.001:
-                        continue
-                    if min(rect[0],rect[1],width-rect[2],height-rect[3])<.15 or not contains(c,rect):
-                        continue
-                    if any(separation(rect,q)<.1 for q in c.get('keepouts',())):
-                        continue
-                    nearest = min((separation(rect,q) for k,q in boxes.items() if k!=ref),default=100)
-                    if nearest<.1:
-                        continue
-                    rank = ('top','bottom','middle','left','right').index(side)
-                    score = (max(0,gap-nearest),int(offset!=0),rank,0,gap+abs(offset)*.3,-font)
-                    yield score,rect,dict(x=round(x/MM,5),y=round(-y/MM,5),angle=0,mirror=False,reverse=False,
-                                         origin='CENTER_MIDDLE',fontSize=font,strokeWidth=stroke,
-                                         valueVisible=True,keyVisible=False,layerId=3)
+        for angle,w,h in ((0,tw,th),(90,th,tw)):
+            dx,dy = w/2,h/2
+            for gap in (.11,.35,.65,.95,1.25):
+                # Include tangencies at the component corners even between grid steps.
+                offsets = [.45*i for i in range(-steps,steps+1)]
+                for extent in ((b-t)/2+dy,(r-l)/2+dx):
+                    offsets.extend((extent+gap,-extent-gap))
+                for offset in offsets:
+                    positions = [('top',cx+offset,t-gap-dy),('bottom',cx+offset,b+gap+dy),
+                                 ('left',l-gap-dx,cy+offset),('right',r+gap+dx,cy+offset)]
+                    if owner is not None and offset==0 and gap==.11:
+                        positions.append(('middle',cx,cy))
+                    for side,x,y in positions:
+                        rect = (x-dx,y-dy,x+dx,y+dy)
+                        if side=='middle' and (not (l<=rect[0] and rect[2]<=r and t<=rect[1] and rect[3]<=b)
+                                               or any(separation(q,rect)<.1 for q in owner)):
+                            continue
+                        if separation(box,rect)>gap+.001:
+                            continue
+                        if min(rect[0],rect[1],width-rect[2],height-rect[3])<.15 or not contains(c,rect):
+                            continue
+                        if any(separation(rect,q)<.1 for q in c.get('keepouts',())):
+                            continue
+                        nearest = min((separation(rect,q) for k,q in boxes.items() if k!=ref),default=100)
+                        if nearest<.1:
+                            continue
+                        rank = ('top','bottom','middle','left','right').index(side)
+                        score = (max(0,gap-nearest),int(offset!=0),rank,int(angle!=0),gap+abs(offset)*.3,-font)
+                        yield score,rect,dict(x=round(x/MM,5),y=round(-y/MM,5),angle=angle,mirror=False,reverse=False,
+                                             origin='CENTER_MIDDLE',fontSize=font,strokeWidth=stroke,
+                                             valueVisible=True,keyVisible=False,layerId=3)
 
 
 def assign(options):
