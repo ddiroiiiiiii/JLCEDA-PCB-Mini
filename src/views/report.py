@@ -176,6 +176,13 @@ def generate_report(out, *, title=None, inspect=None, plan=None, replacements=No
          '未布通或待核验' if routed is not None else None),
         ('走线 / 过孔', f"{pcb.get('trackCount','—')} / {pcb.get('viaCount','—')}"),
         ('PCB DRC', pcb.get('drcPassed')), ('生产包审计', audit)]
+    counts = pcb.get('sideCounts') or {}
+    placement = mfg.get('cpl') or {}
+    def side_rows(top,bottom):
+        return [('双面 SMT',f'顶面 {top} / 底面 {bottom}')] if bottom else []
+    build_faces = side_rows(counts.get('T',0),counts.get('B'))
+    export_faces = side_rows(placement.get('top',0),placement.get('bottom'))
+    cards.extend(build_faces or export_faces)
     section('工程总览', '<div class="grid">'+''.join(
         f'<article>{label}<strong>{_text(value)}</strong></article>' for label,value in cards)+'</div>'+
         ''.join(f'<aside>告警 · {_text(w)}</aside>' for w in warnings))
@@ -198,7 +205,7 @@ def generate_report(out, *, title=None, inspect=None, plan=None, replacements=No
     if figures:
         section('可视化工程图', figures)
     if pcb:
-        section('布线、叠层、铺铜与 DRC 实测核验', _table([
+        section('布线、叠层、铺铜与 DRC 实测核验', _table(build_faces+[
             ('离线核验',pcb.get('offlineVerified')),('叠层代号',stack.get('stackupCode')),
             ('标称板厚 mm',stack.get('nominalThicknessMm')),('各层走线数',pcb.get('tracksByLayer')),
             ('铺铜来源',pcb.get('pourSource')),('铺铜区域数',_count(pcb.get('pourPlan'))),
@@ -217,7 +224,7 @@ def generate_report(out, *, title=None, inspect=None, plan=None, replacements=No
         if present is None and expected is not None and 'missing' in step:
             present = expected-len(step['missing'])
         coverage = f'{present}/{expected} · {100*present/expected:.1f}%' if expected and present is not None else None
-        section('生产资料包与 3D 覆盖率', _table([
+        section('生产资料包与 3D 覆盖率', _table(export_faces+[
             ('Gerber 铜层数',g.get('copperLayers')),('Gerber 文件 / 层',g.get('layers',g.get('files'))),
             ('钻孔总数',g.get('holes')),('金属化孔',g.get('pth')),('非金属化孔',g.get('npth')),
             ('孔径分布 mm',g.get('diametersMm')),('BOM 器件数',bom.get('components')),

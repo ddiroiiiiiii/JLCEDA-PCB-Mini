@@ -13,7 +13,7 @@ from zipfile import BadZipFile, ZipFile
 
 from src.parts.lcsc import Editor
 from src.project.geometry import compact, mil, uid
-from src.project.geometry import project_geometry, transform, finite
+from src.project.geometry import project_geometry, transform, finite, placement_sides
 from src.project import sch_emit, wiring
 from src.project.inspect import MM, board_source, inspect_project, power
 from src.project.layers import LAYER_IDS, LAYER_NAMES, runs
@@ -143,7 +143,8 @@ def record(kind,value,ident=None):
     return dict(type=kind,id=ident or uid()),value
 
 
-def silk(v,original,pose,box,size):
+def silk(v,original,pose,box,size,side='T'):
+    v.update(layerId=4 if side=='B' else 3,mirror=False,reverse=False)
     if v.get('x') is None or v.get('y') is None:
         return
     x,y,a = pose
@@ -157,7 +158,7 @@ def silk(v,original,pose,box,size):
     if 135<=angle<315:
         angle = (angle+180)%360
     if math.hypot(dx,dy)<.001 or not (mil(.5)<=u<=mil(w-.5) and -mil(h-.5)<=z<=-mil(.5)):
-        l,top,r,b = transform(box,x,y,a)
+        l,top,r,b = transform(box,x,y,a,side=side)
         _,cx,cy = max([(l,l-.6,(top+b)/2),(w-r,r+.6,(top+b)/2),
                        (top,(l+r)/2,top-.6),(h-b,(l+r)/2,b+.6)])
         u,z = mil(max(.5,min(w-.5,cx))),-mil(max(.5,min(h-.5,cy)))
@@ -372,8 +373,9 @@ def _replace_pcb(src,docs,changes,parts):
     src.extend(pads)
 
 
-def assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes=None):
+def assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes=None,sides=None):
     board,parts,_,source_id = geometry
+    sides = placement_sides(parts,sides)
     src = docs['PCB',source_id]
     if changes:
         _replace_pcb(src,docs,changes,parts)
@@ -444,10 +446,10 @@ def assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes=None):
             ref = refs[parent]
             x,y,a = poses[ref]
             if kind=='COMPONENT':
-                v['layerId'] = 1
+                v['layerId'] = 2 if sides[ref]=='B' else 1
                 v.update(x=mil(x),y=-mil(y),angle=a%360)
             else:
-                silk(v,components[parent],poses[ref],parts[ref]['geometry']['box'],size)
+                silk(v,components[parent],poses[ref],parts[ref]['geometry']['box'],size,sides[ref])
         else:
             continue
         rows.append((h,v))
@@ -523,9 +525,9 @@ def verify_parts(items,poses,pins,native=False):
 
 def activate(client,project,pcb):
     client.open(project)
-    for attempt in range(12):
+    for attempt in range(25):
         if attempt:
-            time.sleep(1)
+            time.sleep(1.5)
         try:
             if client.run("""
 const editor = eda.dmt_EditorControl;
@@ -534,9 +536,9 @@ return !!tab && await editor.activateDocument(tab) && await editor.waitForDocume
 """,page=pcb):
                 return
         except ValueError:
-            if attempt==11:
+            if attempt==24:
                 raise
-    raise ValueError('重试 12 次后工程文档仍未就绪')
+    raise ValueError('重试 25 次后工程文档仍未就绪')
 
 
 def auto_route(client,keep,timeout,profile,pour_plan=None):
@@ -723,6 +725,8 @@ def _extract_footprint_slots(docs_pcb, pcb_rows):
         ca, sa = math.cos(ang), math.sin(ang)
 
         def to_world(lx, ly):
+            if body.get('layerId') == 2:
+                ly = -ly
             return cx + lx * ca - ly * sa, cy + lx * sa + ly * ca
 
         for fh, fv in fp_rows:
@@ -829,8 +833,45 @@ def _apply_repair_actions(pcb_rows, actions):
     return changed
 
 
+def _fix_autoroute_layer_swap(pcb_rows, live_pads):
+    """Detect and repair JLCEDA Pro fe-auto's L2 <-> last-inner layer swap on multi-layer double-sided PCBs."""
+    bot_pads = [(p.get('net') or p.get('netName') or '', float(p['x']), float(p['y']))
+                for p in (live_pads or ()) if int(p.get('layerId') or 0) == 2 and (p.get('net') or p.get('netName'))]
+    if len(bot_pads) < 2:
+        return None
+    inner = signal_layers(pcb_rows) - {1, 2}
+    if not inner:
+        return None
+    last_inner = max(inner)
+    by_net = defaultdict(list)
+    for net, px, py in bot_pads:
+        by_net[net].append((px, py))
+    hits = {2: 0, last_inner: 0}
+    for h, v in pcb_rows:
+        if h['type'] != 'LINE':
+            continue
+        lid = v.get('layerId')
+        if lid not in hits:
+            continue
+        pts = by_net.get(v.get('netName') or '')
+        if not pts:
+            continue
+        for ex, ey in ((v['startX'], v['startY']), (v['endX'], v['endY'])):
+            if any(abs(ex - px) <= 1.5 and abs(ey - py) <= 1.5 for px, py in pts):
+                hits[lid] += 1
+                break
+    if hits[last_inner] < 4 or hits[last_inner] <= hits[2] * 2:
+        return None
+    swapped = 0
+    for h, v in pcb_rows:
+        if h['type'] == 'LINE' and v.get('layerId') in (2, last_inner):
+            v['layerId'] = 2 if v['layerId'] == last_inner else last_inner
+            swapped += 1
+    return dict(layers=[2, last_inner], swappedLines=swapped, bottomPadHitsBefore=hits)
+
+
 def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,parts,*,
-         teardrops=True,drc_repair=True,project_title=''):
+         teardrops=True,drc_repair=True,project_title='',sides=None):
     client = Editor(exe)
 
     def reopen():
@@ -858,6 +899,17 @@ def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,part
         pcb_path = project.parent/'pcb/PCB1.epcb2'
         clearance_mil = float((profile.get('defaultsMil') or {}).get('spacing') or 6.0)
         live_pads = None
+        if autoroute and result.get('autoRoute',{}).get('state')=='completed':
+            docs_pcb = documents(pcb_path)
+            pcb_rows = docs_pcb['PCB',pcb]
+            live_pads = _normalize_live_pads(client.run(READ_PADS)) + _extract_footprint_slots(docs_pcb, pcb_rows)
+            swap_fix = _fix_autoroute_layer_swap(pcb_rows, live_pads)
+            if swap_fix:
+                result['autoRouteLayerSwapFixed'] = swap_fix
+                client.close()
+                _rewrite_pcb_file(pcb_path,docs_pcb)
+                activate(client,project,pcb)
+                verify_parts(client.run('return await eda.pcb_PrimitiveComponent.getAll()'),poses,pins,True)
         if autoroute and drc_repair and result.get('autoRoute',{}).get('state')=='completed':
             from src.project.drc_repair import plan_repairs
             repair_rounds = []
@@ -916,10 +968,12 @@ return await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
                           pouredCount=client.run('return (await eda.pcb_PrimitivePoured.getAll()).length'))
             if result['pourCount']!=len(plan):
                 raise ValueError('重开后铺铜边框数与计划不一致')
+        if sides is None:
+            sides = {r: parts[r].get('layer', 'T') for r in poses}
         pad_boxes = []
         for ref,pose in poses.items():
             for pad in parts[ref]['geometry']['pads']:
-                l,top,r,bottom = transform(pad['box'],*pose)
+                l,top,r,bottom = transform(pad['box'],*pose,side=sides.get(ref, 'T'))
                 pad_boxes.append((l/MM,-bottom/MM,r/MM,-top/MM))
         result.update(checks(client,pad_boxes,profile))
         return result
@@ -976,6 +1030,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     if layout.get('outlineMode',mode)!=mode:
         raise ValueError('布局板框模式与尺寸不一致')
     poses = layout['candidates'][candidate]['poses']
+    sides = placement_sides(geometry[1],layout['candidates'][candidate].get('sides'))
     audit = audit_traces(source,layout,traces_report,geometry) if traced else None
     if audit and audit['violations']:
         raise ValueError(f"走线几何违规 {audit['violations'][0]}")
@@ -993,7 +1048,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     if traced and any(LAYER_IDS[leg['layer']] not in enabled
                       for trace in traces_report['traces'] for leg in runs(trace)):
         raise ValueError('走线使用了未启用的铜层，请指定 --target-layers')
-    libs,rows,pins = assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes)
+    libs,rows,pins = assemble(docs,geometry,poses,size,pcb,board_id,stamp,changes,sides=sides)
     if 'mechanical' in c:
         from src.project.mechanical import mechanical, mounting_pad
         m = mechanical(c['mechanical'],size)
@@ -1082,7 +1137,8 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
     by_ref = geometry[1]
     if schematic:
         by_ref = {mapping[r]:v for r,v in by_ref.items()}
-    silk_report = label(rows,by_ref,poses,c)
+        sides = {mapping[r]:v for r,v in sides.items()}
+    silk_report = label(rows,by_ref,poses,c,sides=sides)
     if report and report.resolve()==(out/'assembly.svg').resolve():
         raise ValueError('报告路径与装配图冲突')
     if not eda or origin=='inherited':
@@ -1093,6 +1149,7 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
                         pourType=p.get('pourType',dict(pourType=method,fineness=8)),keepIsland=p['keepIsland'])))
     project = out/(name+'.eprj3')
     result = dict(project=str(project),boardUuid=pcb,candidate=candidate,componentCount=len(poses),
+                  sideCounts={z:sum(s==z for s in sides.values()) for z in 'TB'},
                   sizeMm=size,outlineMode=mode,offlineVerified=False,hasSchematic=bool(sch),
                   schematicMode=sch['mode'] if sch else 'none',routingProfile=profile,
                   stackup=stackup,pourSource=origin,pourPlan=regions,silkscreen=silk_report)
@@ -1161,14 +1218,14 @@ def build_project(source,layout,out,*,board=None,candidate=None,traces_report=No
         result.update(mountingHoles=m['holes'],cornerRadiusMm=m['cornerRadiusMm'])
     verify_parts(read['components'],poses,pins)
     from src.project.silkscreen import assembly_map
-    assembly_map(out/'assembly.svg',by_ref,poses,c,silk_report)
+    assembly_map(out/'assembly.svg',by_ref,poses,c,silk_report,sides=sides)
     result['assemblyMap'] = str(out/'assembly.svg')
     result['offlineVerified'] = True
     if eda:
         keep = (traced or pre_routed) if keep_traces is None else keep_traces
         result.update(live(eda,project,pcb,poses,pins,autoroute,keep,route_timeout,profile,regions,sch,by_ref,
                            teardrops=teardrops,drc_repair=drc_repair,
-                           project_title=inspect_project(source).get('title') or name))
+                           sides=sides,project_title=inspect_project(source).get('title') or name))
         result['routed'] = bool((autoroute or traced) and result['ratlineCount']==0
                                 and not result['connectionErrors'] and result.get('autoRoute',{}).get('state','completed')=='completed')
     if report is not None:

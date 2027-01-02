@@ -75,8 +75,9 @@ class InferTest(unittest.TestCase):
         report = infer_constraints(self.path)
         c = report['constraints']
         self.assertEqual(c['proximity'],[
-            dict(ref=r,pin=k,target=u,targetPin=k,maxDistanceMm=d,metric='euclidean')
-            for r,k,u,d in [('C1','1','U1',3.54),('C2','1','U2',3.54),('R1','2','U1',4.81)]])
+            dict(ref='C1',pin='1',target='U1',targetPin='1',maxDistanceMm=3.54,metric='euclidean'),
+            dict(ref='C2',pin='1',target='U2',targetPin='1',maxDistanceMm=3.54,metric='euclidean'),
+            dict(ref='R1',pin='2',target='U1',targetPin='2',maxDistanceMm=4.81,metric='euclidean',sameSide=True)])
         self.assertEqual(report['reasons']['proximity']['R1'],dict(sourceDistanceMm=3.81,net='NRST'))
         self.assertTrue(fit_project(self.path,c)['feasible'])
         self.assertNotIn('proximity',infer_constraints(self.path,proximity_threshold=2)['constraints'])

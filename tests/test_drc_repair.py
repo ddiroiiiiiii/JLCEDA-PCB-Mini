@@ -1,9 +1,11 @@
 import math
 import unittest
+from time import perf_counter
 
 from shapely.geometry import LineString, Point, box
 
 from src.project.drc_repair import plan_repairs
+from src.project.teardrop import SpatialObstacles, _clear, apply_teardrops_to_rows
 
 VIA = dict(id='v', x=20, y=0, diameter=20, holeDiameter=12, net='A')
 PAD = dict(id='p', x=0, y=0, width=12, height=12, layerId=1, net='B', angle=0)
@@ -19,6 +21,38 @@ def finding(name, obj='v', blocker='p', param=None):
 
 
 class RepairTests(unittest.TestCase):
+    def test_index_matches_raw_clearance(self):
+        items = [('A', 1, Point(0, 0), 2), ('B', 12, Point(40, 0), 30),
+                 ('', 2, box(-5, -1, -2, 1), 0)]
+        index = SpatialObstacles(items)
+        for layer in (1, 2, 12, 17):
+            for net in ('', 'A', 'B'):
+                for x in (-2, 0, 3, 3.000001, 10):
+                    args = (Point(x, 0), 1, net, layer)
+                    self.assertEqual(_clear(*args, index, 6), _clear(*args, items, 6))
+
+    def test_dense_clearance_runtime(self):
+        lines, vias, pads, jobs = [], [], [], []
+        for i in range(150):
+            y, net = i*60, f'N{i}'
+            vias.append(dict(VIA, id=f'v{i}', net=net, y=y))
+            if i < 4:
+                pads.append(dict(PAD, id=f'p{i}', y=y))
+                jobs.extend(finding('SMD Pad to Via', f'v{i}', f'p{i}'))
+            for j in range(10):
+                lines.append(dict(LINE, id=f'l{i}-{j}', netName=net,
+                                  startX=20+80*j, endX=100+80*j, startY=y, endY=y,
+                                  layerId=(1, 2, 15, 16, 17, 18)[i % 6]))
+        rows = [(dict(type=kind, id=o['id']), o)
+                for kind, objects in [('LINE', lines), ('VIA', vias)] for o in objects]
+        start = perf_counter()
+        repairs = plan_repairs(jobs, lines, vias, pads)
+        tapers = apply_teardrops_to_rows(rows)
+        elapsed = perf_counter() - start
+        self.assertEqual(len(repairs['moveVias']), 4)
+        self.assertEqual(tapers['viaCount'], 150)
+        self.assertLess(elapsed, 3.0)
+
     def test_tight_corridor_far_end(self):
         via = dict(VIA, x=21.7)
         wall = dict(PAD, id='wall', x=46, height=200)

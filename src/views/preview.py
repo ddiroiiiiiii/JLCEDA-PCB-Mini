@@ -7,7 +7,7 @@ from xml.etree import ElementTree as ET
 from zipfile import BadZipFile
 
 from src.project.fit import datum
-from src.project.geometry import project_geometry, transform
+from src.project.geometry import project_geometry, transform, placement_sides, is_through_hole
 from src.project.layers import LAYER_NAMES, runs
 from src.project.inspect import board_source
 from src.project.traces import audit_traces, inputs
@@ -66,18 +66,21 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
     geometry = project_geometry(board_source(path,layout.get('boardUuid')),layout['keptRefs'],replacements)
     c,pads,_ = inputs(path,layout,index,geometry)
     audit = audit_traces(path,layout,report,geometry) if report is not None else None
-    sides = LAYER_NAMES[max(2,report['rules'].get('layers',1))] if report else LAYER_NAMES[2]
+    planes = LAYER_NAMES[max(2,report['rules'].get('layers',1))] if report else LAYER_NAMES[2]
     if focus is not None and (focus not in {p['net'] for p in pads if p['net']} or
                               (audit and focus not in report['nets'])):
         raise ValueError('未找到指定网络或该网络未参与试布')
     candidate = layout['candidates'][index]
     poses = candidate['poses']
     w,h = c['size']
-    boxes = {ref:transform(p['geometry']['body'],*poses[ref]) for ref,p in geometry[1].items()}
-    left = min(0,*[b[0] for b in boxes.values()])
-    top = min(0,*[b[1] for b in boxes.values()])
-    right = max(w,*[b[2] for b in boxes.values()])
-    bottom = max(h,*[b[3] for b in boxes.values()])
+    sides = placement_sides(geometry[1],candidate.get('sides'))
+    boxes = {ref:transform(p['geometry']['body'],*poses[ref],side=sides[ref])
+             for ref,p in geometry[1].items()
+             if layer not in ('T','B') or sides[ref]==layer or is_through_hole(p['geometry'])}
+    left = min([0]+[b[0] for b in boxes.values()])
+    top = min([0]+[b[1] for b in boxes.values()])
+    right = max([w]+[b[2] for b in boxes.values()])
+    bottom = max([h]+[b[3] for b in boxes.values()])
     scale = min(690/(right-left),690/(bottom-top))
     ox = 413-(right+left)*scale/2
     oy = 490-(bottom+top)*scale/2
@@ -88,7 +91,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
     rectangle(svg,(0,0,1200,940),fill='#f3f6f7')
     text(svg,45,46,'PCB MINI   /   OFFLINE DESIGN',14,MUTED,font_weight=700,letter_spacing=2)
     heading = '布线预览' if audit else '布局预览'
-    text(svg,43,91,heading+'   '+({'both':'双面叠加' if len(sides)==2 else '多层叠加','T':'顶层','B':'底层'}.get(layer,'内层 '+layer)),32,font_weight=700)
+    text(svg,43,91,heading+'   '+({'both':'双面叠加' if len(planes)==2 else '多层叠加','T':'顶层','B':'底层'}.get(layer,'内层 '+layer)),32,font_weight=700)
     text(svg,1155,86,f'{w:g} × {h:g} mm   /   俯视坐标',19,MUTED,text_anchor='end')
     rectangle(svg,(40,115,786,864),rx=12,fill='white')
     rectangle(svg,(808,115,1160,864),rx=12,fill='white')
@@ -109,11 +112,12 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
             for key,color in [('padDiameterMm','#eec682'),('diameterMm','#f2f5f6')]:
                 node(canvas,'circle',cx=x,cy=y,r=hole[key]/2,fill=color)
     for ref,rect in boxes.items():
-        title(rectangle(canvas,rect,fill='#637e85',fill_opacity=.17,stroke='#8ea7ad',
-                        stroke_width=1/scale),ref)
+        style = (dict(fill='#38bdf8',stroke='#38bdf8',stroke_dasharray=f'{5/scale} {3/scale}')
+                 if sides[ref]=='B' else dict(fill='#637e85',stroke='#8ea7ad'))
+        title(rectangle(canvas,rect,fill_opacity=.17,stroke_width=1/scale,**style),ref)
     priority = report['rules'].get('priority',[]) if report else []
     if audit:
-        for side in reversed(sides):
+        for side in reversed(planes):
             if layer not in ('both',side):
                 continue
             group = node(canvas,'g',id='copper-'+side,fill='none',stroke_linecap='round',
@@ -130,7 +134,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
                                opacity=.2 if focus and net!=focus else .95),net+' / '+side)
     pads_group = node(canvas,'g',id='pads')
     for pad in pads:
-        if layer not in ('both','T') and not pad['both']:
+        if layer not in ('both',pad['copperLayer']) and not pad['both']:
             continue
         style = dict(fill='#fff79c' if focus and pad['net']==focus else '#e9c981',
                      opacity=.28 if focus and pad['net']!=focus else 1)
@@ -144,8 +148,8 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
                       stroke_dasharray=f'{5/scale} {3/scale}')
         for rule in c['proximity']:
             r,t = rule['ref'],rule['target']
-            x,y = datum(geometry[1],r,rule.get('pin'),poses[r])
-            u,v = datum(geometry[1],t,rule.get('targetPin'),poses[t])
+            x,y = datum(geometry[1],r,rule.get('pin'),poses[r],sides[r])
+            u,v = datum(geometry[1],t,rule.get('targetPin'),poses[t],sides[t])
             start = r+'.'+rule['pin'] if 'pin' in rule else r
             end = t+'.'+rule['targetPin'] if 'targetPin' in rule else t
             title(node(guides,'line',x1=x,y1=y,x2=u,y2=v),
@@ -178,14 +182,16 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
     if audit:
         status = '所选网络复验通过' if audit['passed'] else '布线复验未通过'
     text(svg,834,198,status,22,ALERT if audit and not audit['passed'] else '#047263',font_weight=700)
-    metrics = [('器件',len(poses)),('焊盘',len(pads))]
+    count_b = sum(z=='B' for z in sides.values())
+    counts = f'Top {len(poses)-count_b} / Bottom {count_b}' if count_b else len(poses)
+    metrics = [('器件',counts),('焊盘',len(pads))]
     if audit:
         metrics.extend([('试布网络',len(report['nets'])),('未试布网络',len(audit['omitted'])),
                         ('走线总长',f"{audit['lengthMm']:.2f} mm"),('过孔',audit['viaCount']),
                         ('缺失连接',audit['missingLinks']),('几何违规',len(audit['violations'])),
                         ('超限项',len(audit['limitFailures']))])
     else:
-        metrics.extend([('固定器件',len(c['fixed'])),('禁布区',len(c['keepouts'])),
+        metrics.extend([('固定器件',sum(ref in boxes for ref in c['fixed'])),('禁布区',len(c['keepouts'])),
                         ('板边净距',f"{c['edge']:g} mm"),('器件间距',f"{c['gap']:g} mm")])
         if c.get('proximity'):
             metrics.append(('邻近约束',len(c['proximity'])))
@@ -195,7 +201,7 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
         text(svg,1132,y,value,16,text_anchor='end',font_weight=700)
     node(svg,'path',d='M834 525 H1134',stroke='#d6e1e4')
     text(svg,834,561,'试布范围内断网' if audit else '固定器件',17,font_weight=700)
-    names = audit['unrouted'] if audit else list(c['fixed'])
+    names = audit['unrouted'] if audit else [ref for ref in c['fixed'] if ref in boxes]
     for i,name in enumerate(names[:5] or ['无']):
         title(text(svg,834,592+i*25,short(name,15),15,ALERT if names and audit else MUTED),name)
     if len(names)>5:
@@ -208,9 +214,9 @@ def render(path,layout,report=None,index=None,layer='both',focus=None,replacemen
         node(svg,'line',x1=x,x2=x+20,y1=y,y2=y,stroke=color,stroke_width=4,
              stroke_dasharray='5 3' if i==4 else 'none')
         text(svg,x+27,y+5,name,14,'white')
-    for i,side in enumerate(sides[1:-1]):
+    for i,side in enumerate(planes[1:-1]):
         text(svg,845+75*i,868,side,16,COLORS[side],font_weight=700)
-    text(svg,43,904,'焊盘和本体显示矩形包络。虚线只提示连通缺口。底层按顶视方向显示，未镜像。',15,MUTED)
+    text(svg,43,904,'焊盘和本体显示矩形包络。蓝色虚线框表示底面器件。底层按顶视方向显示，未镜像。',15,MUTED)
     text(svg,1156,904,'非生产文件',15,ALERT,text_anchor='end')
     return ET.tostring(svg,encoding='unicode')
 

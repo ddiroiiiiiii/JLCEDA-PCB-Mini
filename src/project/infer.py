@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile
 
-from src.project.fit import EPS, datum
+from src.project.fit import EPS, datum, side_entry_vector
 from src.project.geometry import finite, project_geometry, transform
 from src.project.inspect import board_source, power
 
@@ -40,15 +40,26 @@ def axis(position,length,near,far,keys,threshold,tol):
     return keys[0] if near<=far else keys[1]
 
 
+def _supply(net):
+    # Analog rails such as +3.3VA use the same voltage notation with a suffix.
+    return power(net) or (net.upper().endswith('VA') and power(net[:-1]))
+
+
+def _is_pure_decoupling(ref, part):
+    nets = [net for net in part.get('pinNets', {}).values() if net]
+    return bool(re.fullmatch(r'C\d+', ref, re.I) and part.get('pinCount') == 2
+                and len(nets) == 2 and all(_supply(net) for net in nets))
+
+
 def critical_pads(parts,ref):
     part = parts[ref]
     counts = Counter(p['pin'] for p in part['geometry']['pads'])
     for pin,net in part['pinNets'].items():
         if not net or counts[pin]!=1:
             continue
-        if (power(net) and not re.fullmatch(r'[ADP]?GND|VSS[AD]?',net,re.I)
+        if (_supply(net) and not re.fullmatch(r'[ADP]?GND|VSS[AD]?',net,re.I)
                 or re.fullmatch(r'N?RST|RESET|EN|BOOT\d*',net,re.I)):
-            yield pin,net,datum(parts,ref,pin,(*part['posMm'],part['rotation']))
+            yield pin,net,datum(parts,ref,pin,(*part['posMm'],part['rotation']),part.get('layer','T'))
 
 
 def crystal(ref,p):
@@ -87,7 +98,7 @@ def cluster_rules(parts,anchors,signals,rules,reasons,threshold,margin,floor):
         for pin,net in p['pinNets'].items():
             if counts[pin]!=1 or net not in signals:
                 continue
-            xy = datum(parts,ref,pin,(*p['posMm'],p['rotation']))
+            xy = datum(parts,ref,pin,(*p['posMm'],p['rotation']),p.get('layer','T'))
             for ic,ipin,point in signals[net]:
                 d = dist(xy,point)
                 if switches and (net,ic) not in switches:
@@ -147,8 +158,8 @@ def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
             continue
         counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
         for pin,net in p['pinNets'].items():
-            if net and not power(net) and counts[pin]==1:
-                signals[net].append((ref,pin,datum(parts,ref,pin,(*p['posMm'],p['rotation']))))
+            if net and not _supply(net) and counts[pin]==1:
+                signals[net].append((ref,pin,datum(parts,ref,pin,(*p['posMm'],p['rotation']),p.get('layer','T'))))
     for ref,p in sorted(parts.items()):
         desc = ' '.join(str(p.get(k,'')) for k in ('value','mpn','package'))
         if clusters:
@@ -170,7 +181,7 @@ def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
             ic,ipin,point = candidates[0]
             if ic==ref:
                 continue
-            d = dist(point,datum(parts,ref,pin,(*p['posMm'],p['rotation'])))
+            d = dist(point,datum(parts,ref,pin,(*p['posMm'],p['rotation']),p.get('layer','T')))
             rules.append(dict(ref=ref,pin=pin,target=ic,targetPin=ipin,
                               maxDistanceMm=round(max(floor,d+margin),2),metric='euclidean'))
             reasons[f'{ref}.{pin}'] = dict(sourceDistanceMm=round(d,7),net=net,kind='crystal')
@@ -182,8 +193,8 @@ def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
             continue
         counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
         for pin,net in p['pinNets'].items():
-            if net and not power(net) and counts[pin]==1:
-                ports[net].append((r,pin,datum(parts,r,pin,(*p['posMm'],p['rotation']))))
+            if net and not _supply(net) and counts[pin]==1:
+                ports[net].append((r,pin,datum(parts,r,pin,(*p['posMm'],p['rotation']),p.get('layer','T'))))
     for r,p in sorted(parts.items()):
         if r in anchors or p['module']!='usb_interface':
             continue
@@ -191,7 +202,7 @@ def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
                 re.search('ESD|TVS|USBLC|SRV05',str(p.get('mpn')),re.I)):
             continue
         counts = Counter(pad['pin'] for pad in p['geometry']['pads'])
-        pairs = [(dist(datum(parts,r,pin,(*p['posMm'],p['rotation'])),xy),u,k,pin,net)
+        pairs = [(dist(datum(parts,r,pin,(*p['posMm'],p['rotation']),p.get('layer','T')),xy),u,k,pin,net)
                  for pin,net in p['pinNets'].items() if counts[pin]==1 for u,k,xy in ports[net]]
         if pairs:
             d,u,k,pin,net = min(pairs)
@@ -200,6 +211,15 @@ def nearby(parts,anchors,threshold,margin,floor,reasons,clusters=False):
             reasons[f'{r}.{pin}'] = dict(sourceDistanceMm=round(d,7),net=net,kind='usb')
     if clusters:
         return cluster_rules(parts,anchors,signals,rules,reasons,threshold,margin,floor)
+    # Include oscillator loads and feedback networks even outside cluster mode.
+    local = {net: peers for net, peers in signals.items()
+             if re.search(r'OSC|XTAL|FEEDBACK|(?:^|_)FB\d*(?:_|$)', net, re.I)}
+    if local:
+        # Keep all existing pin-specific rules, including USB and crystal pairs.
+        protected = set(anchors).union(rule['ref'] for rule in rules)
+        extra = {}
+        rules.extend(cluster_rules(parts,protected,local,[],extra,threshold,margin,floor))
+        reasons.update(extra)
     return rules
 
 
@@ -230,9 +250,9 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
         x,y = p['posMm']
         a = p['rotation']
         g = p['geometry']
-        l,t,r,b = transform(g['box'],x,y,a)
+        l,t,r,b = transform(g['box'],x,y,a,p.get('layer','T'))
         edges = l,w-r,t,h-b
-        l,t,r,b = transform(g['padBox'],x,y,a)
+        l,t,r,b = transform(g['padBox'],x,y,a,p.get('layer','T'))
         pad = min(l,w-r,t,h-b)
         gap = min(edges)
         if gap<edge-EPS and pad>=-0.05:
@@ -263,7 +283,16 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
         anchors[ref] = {kx:'source',ky:'source','angle':a%360}
         reasons['anchors'][ref] = dict(module=p['module'],axes=[kx,ky],angle=a%360)
     rules = nearby(parts,anchors,proximity_threshold,proximity_margin,proximity_floor,reasons['proximity'],clusters)
+    for rule in rules:
+        ref, target = rule['ref'], rule['target']
+        if (parts[ref]['layer'] == parts[target]['layer']
+                and not _is_pure_decoupling(ref, parts[ref])):
+            rule['sameSide'] = True
     c = dict(edge=edge)
+    if any(p.get('layer') == 'B' for p in parts.values()):
+        c['doubleSided'] = True
+        c['sides'] = {r:p.get('layer','T') for r,p in parts.items()
+                      if r in anchors or side_entry_vector(r,p) is not None}
     if reasons['overhang']:
         c['overhang'] = sorted(reasons['overhang'])
     if anchors:
@@ -276,6 +305,8 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
 
 def merge_constraints(inferred,override):
     merged = {**inferred,**override}
+    if 'sides' in inferred and isinstance(override.get('sides',{}),dict):
+        merged['sides'] = {**inferred['sides'], **override.get('sides',{})}
     fixed = override.get('fixed',{})
     if not isinstance(fixed,dict) or not isinstance(override.get('anchors',{}),dict):
         raise ValueError('fixed 和 anchors 应为位号映射')

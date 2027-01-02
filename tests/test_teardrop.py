@@ -1,6 +1,6 @@
 import unittest
 
-from shapely.geometry import Polygon, box
+from shapely.geometry import LineString, Point, Polygon, box
 
 from src.project.outline import parse_path
 from src.project.teardrop import apply_teardrops_to_rows, generate_teardrops
@@ -11,6 +11,64 @@ PAD = dict(id='P', net='A', layerId=12, x=100, y=0, width=24, height=20, angle=3
 
 
 class DropTests(unittest.TestCase):
+    def test_inner_via_stub(self):
+        self.assertEqual(generate_teardrops([dict(LINE, endX=-8.35)], [VIA], [])['count'], 0)
+
+    def test_short_exit_before_elbow(self):
+        vertical = dict(LINE, endX=0, endY=-17.72)
+        bend = dict(LINE, id='B', startY=-17.72, endX=-20, endY=-37.72)
+        result = generate_teardrops([vertical, bend], [VIA], [])
+        self.assertEqual(result['count'], 1)
+        drop = result['records'][0][1]
+        self.assertEqual(drop['refs'], ['V', 'L'])
+        points = parse_path(drop['path'])[0]
+        self.assertGreaterEqual(min(y for x, y in points), -15.5)
+        # Recover the axial control from the midpoint of the quadratic.
+        control = -2*points[2][1] + (points[0][1] + points[4][1])/2
+        self.assertAlmostEqual(control, ((100-2.82**2)**.5 + 15.02)/2, places=3)
+
+    def test_off_center_dogleg(self):
+        stub = dict(LINE, endX=-5.91)
+        exit_line = dict(LINE, id='B', startX=-5.91, endX=-5.91, endY=60)
+        self.assertEqual(generate_teardrops([stub, exit_line], [VIA], [])['count'], 0)
+
+    def test_grid_offset_tip_inside_track(self):
+        line = dict(LINE, startY=.8, endX=60, endY=.8)
+        result = generate_teardrops([line], [VIA], [])
+        self.assertEqual(result['count'], 1)
+        tips = parse_path(result['records'][0][1]['path'])[0][4:6]
+        copper = LineString([(0, .8), (60, .8)]).buffer(3-.02)
+        self.assertTrue(all(copper.contains(Point(p)) for p in tips))
+        self.assertEqual([tuple(p) for p in tips], [(21, 3.62), (21, -2.02)])
+
+    def test_buried_rectangular_pad_stub(self):
+        pad = dict(PAD, x=0, width=60, height=12, angle=0)
+        self.assertEqual(generate_teardrops([dict(LINE, endX=32)], [], [pad])['count'], 0)
+
+    def test_split_straight_run(self):
+        stub = dict(LINE, endX=12)
+        continuation = dict(LINE, id='B', startX=60, endX=12)
+        result = generate_teardrops([stub, continuation], [VIA], [])
+        self.assertEqual(result['count'], 1)
+        self.assertEqual(parse_path(result['records'][0][1]['path'])[0][4][0], 21)
+        for change in (dict(layerId=2), dict(width=5), dict(endX=12.1)):
+            lines = [stub, dict(continuation, **change)]
+            self.assertEqual(generate_teardrops(lines, [VIA], [])['count'], 0)
+
+    def test_split_straight_inside_via_no_duplicate(self):
+        stub = dict(LINE, endX=5.91)
+        continuation = dict(LINE, id='B', startX=5.91, endX=40)
+        result = generate_teardrops([stub, continuation], [VIA], [])
+        self.assertEqual(result['count'], 1)
+        self.assertEqual(parse_path(result['records'][0][1]['path'])[0][4][0], 21)
+
+    def test_nearly_straight_run_retries_when_tip_leaves_copper(self):
+        stub = dict(LINE, endX=12)
+        continuation = dict(LINE, id='B', startX=12, endX=60, endY=1.44)
+        result = generate_teardrops([stub, continuation], [VIA], [])
+        self.assertEqual(result['count'], 1)
+        self.assertEqual(parse_path(result['records'][0][1]['path'])[0][4][0], 17.15)
+
     def test_both_ends(self):
         result = generate_teardrops([LINE, LINE], [VIA], [PAD])
         self.assertEqual((result['viaCount'], result['padCount'], result['count']), (1, 1, 2))

@@ -2,13 +2,14 @@
 import heapq
 import math
 import re
+from functools import lru_cache
 from statistics import median
 
 from shapely.affinity import rotate
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import nearest_points
 
-from .teardrop import _clear, _core, _ends, _net
+from .teardrop import SpatialObstacles, _clear, _core, _ends, _net
 
 
 def _distance(explanation, key, fallback):
@@ -81,13 +82,22 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
             if 'startX' not in o and (hole := _hole(o)):
                 yield _net(o), 12, *hole
 
+    # A snapshot is valid until a repair changes the working primitives.
+    @lru_cache(maxsize=1)
+    def snapshot():
+        return SpatialObstacles(obstacles())
+
+    def hole_index(skip=None):
+        return SpatialObstacles((None, 12, *h) for o in [*fixed.values(), *movable.values()]
+                                if o is not skip and (h := _hole(o)))
+
     def safe(o, gap, scene=None):
         core, radius = _core(o)
         if board is not None and (not board.covers(core) or
                                   core.distance(boundary) < clearance_mil + radius):
             return False
         return _clear(core, radius, _net(o), o.get('layerId', 12),
-                      obstacles() if scene is None else scene, gap)
+                      snapshot() if scene is None else scene, gap)
 
     def move(via, blocker, deficit, hole_check, gap, hole_gap):
         old = via['x'], via['y']
@@ -98,7 +108,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
             return False
         foot = nearest_points(feature[0], Point(old))[0]
         angle = math.atan2(old[1]-foot.y, old[0]-foot.x)
-        scene = list(obstacles())
+        scene = snapshot()
         attached = []
         for line in tracks.values():
             if _net(line) == _net(via):
@@ -108,13 +118,14 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                         return False
                     axis, r = _core(line)
                     line_gap = min(gap, clearance_mil + .25)
-                    c0 = min((axis.distance(shape)-r-radius for net, layer, shape, radius in scene
-                              if net != _net(via) and layer in (12, line['layerId'])),
+                    c0 = min((axis.distance(shape)-r-radius for net, _, shape, radius in
+                              scene.nearby(axis.bounds, line['layerId'], r + line_gap + .05)
+                              if net != _net(via)),
                              default=math.inf)
                     if c0 >= clearance_mil:
                         line_gap = min(line_gap, max(clearance_mil + .05, c0 - .05))
                     attached.append((line, flags, line_gap))
-        holes = [_hole(o) for o in [*fixed.values(), *movable.values()] if o is not via]
+        holes = hole_index(via)
         # Recompute the displacement as well as the threshold for narrow corridors.
         margins = (margin_mil, .5) if margin_mil > .5 else (margin_mil,)
         for margin, extra in ((m, e) for m in margins for e in (0, .5, 1, 2, 3, 6, 10, 16)):
@@ -124,8 +135,11 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                 x, y = (round(v+(deficit-relax+extra+.0001)*f, 5)
                         for v, f in zip(old, (math.cos(theta), math.sin(theta))))
                 candidate = dict(via, x=x, y=y)
-                if any(h and Point(x, y).distance(h[0]) < h[1]+via['holeDiameter']/2+hole_gap-relax
-                       for h in holes) or not safe(candidate, gap-relax, scene):
+                point = Point(x, y)
+                bore = via['holeDiameter']/2
+                if (any(point.distance(h) < hr+bore+hole_gap-relax
+                        for _, _, h, hr in holes.nearby(point.bounds, 12, bore+hole_gap-relax))
+                        or not safe(candidate, gap-relax, scene)):
                     continue
                 updates = []
                 for line, flags, line_gap in attached:
@@ -161,6 +175,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
             result['replaceLines'].append(replacements[key])
 
     def install(line, segments):
+        snapshot.cache_clear()
         del tracks[line['id']]
         for segment in segments:
             tracks[object()] = segment
@@ -333,12 +348,6 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                 def _astar_bypass(a_pt, b_pt, layer_id, og, ng, margin_box=220.0, max_visit=4000):
                     step = 8.0
                     half_w = l1['width'] / 2
-                    local_obs = [
-                        (sh, ex + half_w + (og if (sh is shape or (sh.equals(shape) and abs(ex - radius) < 1e-3)) else ng))
-                        for o_net, o_lyr, sh, ex in obstacles()
-                        if o_net != net and o_lyr in (12, layer_id)
-                    ]
-                    local_obs.append((shape, radius + half_w + og))
                     x_min = min(a_pt[0], b_pt[0]) - margin_box
                     x_max = max(a_pt[0], b_pt[0]) + margin_box
                     y_min = min(a_pt[1], b_pt[1]) - margin_box
@@ -347,20 +356,29 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                         bl, bb, br, bt = board.bounds
                         x_min, x_max = max(x_min, bl + clearance_mil + half_w), min(x_max, br - clearance_mil - half_w)
                         y_min, y_max = max(y_min, bb + clearance_mil + half_w), min(y_max, bt - clearance_mil - half_w)
-                    win_box = Polygon([(x_min-40, y_min-40), (x_max+40, y_min-40), (x_max+40, y_max+40), (x_min-40, y_max+40)])
-                    local_obs = [(sh, req) for sh, req in local_obs if sh.intersects(win_box)]
+                    # Include the off-grid endpoint connections (up to 3.5 steps).
+                    window = (min(x_min, a_pt[0], b_pt[0]), min(y_min, a_pt[1], b_pt[1]),
+                              max(x_max, a_pt[0], b_pt[0]), max(y_max, a_pt[1], b_pt[1]))
+                    local_obs = SpatialObstacles()
+                    for other, level, sh, ex in snapshot().nearby(window, layer_id, 4*step + half_w + max(og, ng)):
+                        if other == net or level not in (12, layer_id):
+                            continue
+                        blocker = sh is shape or (abs(ex - radius) < 1e-3 and sh.equals(shape))
+                        local_obs.append((None, level, sh, ex + half_w + (og if blocker else ng)))
+                    local_obs.append((None, layer_id, shape, radius + half_w + og))
 
+                    @lru_cache(maxsize=None)
                     def pt_clear(x, y):
                         if not (x_min <= x <= x_max and y_min <= y <= y_max):
                             return False
                         pt = Point(x, y)
                         if board is not None and (not board.covers(pt) or pt.distance(boundary) < clearance_mil + half_w):
                             return False
-                        return all(pt.distance(sh) >= req for sh, req in local_obs)
+                        return _clear(pt, 0, None, layer_id, local_obs, 0)
 
                     def seg_clear(u_pt, v_pt):
                         ls = LineString([u_pt, v_pt])
-                        return all(ls.distance(sh) >= req for sh, req in local_obs)
+                        return _clear(ls, 0, None, layer_id, local_obs, 0)
 
                     g1 = (round(a_pt[0] / step), round(a_pt[1] / step))
                     g2 = (round(b_pt[0] / step), round(b_pt[1] / step))
@@ -386,7 +404,9 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                         heapq.heappush(pq, (cost0 + math.dist((sx, sy), b_pt), sn))
                     hit = None
                     visited = set()
-                    while pq and len(visited) < max_visit:
+                    for _ in range(max_visit):
+                        if not pq:
+                            break
                         _, cur = heapq.heappop(pq)
                         if cur in visited:
                             continue
@@ -441,7 +461,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                 if alt_layers and all(any(_net(vv) == net and math.dist(pt, (vv['x'], vv['y'])) <= 1.0 for vv in movable.values()) for pt in ends):
                     for alt in alt_layers:
                         for og, ng in dict.fromkeys(((gap, c_gap), (max(clearance_mil+.5, gap-margin_mil+.5), clearance_mil+.05))):
-                            segs = _astar_bypass(ends[0], ends[1], alt, og, ng, margin_box=180.0, max_visit=5000)
+                            segs = _astar_bypass(ends[0], ends[1], alt, og, ng, margin_box=180.0)
                             if segs:
                                 for o in chain:
                                     del tracks[o['id']]
@@ -542,6 +562,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
             elif key in tracks and other in fixed and not holes:
                 ok = detour(tracks[key], fixed[other], deficit, limit+margin_mil)
             if ok:
+                snapshot.cache_clear()
                 break
         if not ok:
             result['unresolved'].append(dict(name=name, ids=ids, reason='No verified repair'))
@@ -549,6 +570,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
     def widen(line, target):
         gap = clearance_mil + .5
         if safe(dict(line, width=target), gap):
+            snapshot.cache_clear()
             if line['id'] in replacements:
                 line['width'] = target
                 replacements[line['id']]['newSegments'][0]['width'] = target
@@ -588,11 +610,12 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
         # A diagonal separates two non-adjacent legs by its own length.
         c = max(min(step*.25, 8.), spacing/math.sqrt(2) + 1e-7)
         pitch = max(step, 2*c + spacing + 1e-7)
-        scene = [item for item in obstacles() if item[0] != _net(line)
-                 and (line['layerId'] == 12 or item[1] in (12, line['layerId']))]
+        scene = snapshot()
         neighbors = [(_core(o), _ends(o)) for o in tracks.values()
                      if o is not line and _net(o) == _net(line) and
                      o['layerId'] in (12, line['layerId'])]
+
+        nearby_tracks = SpatialObstacles((ends, 12, *core) for core, ends in neighbors)
 
         def valid(parts):
             axes = []
@@ -602,7 +625,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                     return False
                 axes.append(axis)
                 start, end = _ends(part)
-                for (other, radius), ends in neighbors:
+                for ends, _, other, radius in nearby_tracks.nearby(axis.bounds, 12, r + clearance_mil + .5):
                     if ((i == 0 and start in ends) or (i == len(parts)-1 and end in ends)):
                         if axis.intersection(other).length > 0:
                             return False
@@ -690,8 +713,8 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
         bore = median([v['holeDiameter'] for v in vias if v.get('holeDiameter')] or [12.])
         drill_gap = hole_clearance_mil + .5
         pitch = max(diameter + clearance_mil + 2, bore + drill_gap)
-        holes = [h for o in [*fixed.values(), *movable.values()] if (h := _hole(o))]
-        scene = [item for item in obstacles() if item[0] != short]
+        holes = hole_index()
+        scene = snapshot()
         # Walk both orientations, stopping at electrical junctions.
         incident = {}
         ends = {}
@@ -862,19 +885,18 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                 neighbors.extend((layer, shape, r) for net, layer, shape, r in stationary
                                  if net == short)
 
+                nearby_copper = SpatialObstacles((None, *item) for item in neighbors)
+
                 def clear(obj, joints=()):
                     shape, r = _core(obj)
                     layer = obj.get('layerId', 12)
                     # Drill-to-drill clearance applies to vias, copper gap to tracks.
-                    if 'startX' in obj and any(shape.distance(h) < r+hr+gap
-                                               for h, hr in holes):
+                    if 'startX' in obj and not _clear(shape, r, None, 12, holes, gap):
                         return False
                     if board is not None and (not board.covers(shape) or
                                               shape.distance(boundary) < r+gap):
                         return False
-                    for other_layer, other, radius in neighbors:
-                        if layer != 12 and other_layer not in (12, layer):
-                            continue
+                    for _, _, other, radius in nearby_copper.nearby(shape.bounds, layer, r+gap):
                         if shape.distance(other) >= r+radius+gap:
                             continue
                         if not any(other.distance(Point(j)) <= radius + .5 and
@@ -893,7 +915,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                         continue
                     pair = [dict(net=short, x=z.real, y=z.imag, diameter=diameter,
                                  holeDiameter=bore) for z in (v1, v2)]
-                    if any(any(Point(xy(z)).distance(h) < r+bore/2+drill_gap for h, r in holes)
+                    if any(not _clear(Point(xy(z)), bore/2, None, 12, holes, drill_gap)
                            or not clear(v, [xy(z)] if z == j else ())
                            for v, z, j in zip(pair, (v1, v2), (a, b))):
                         continue
@@ -960,6 +982,7 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
                                 if not 0 < gain <= remaining or remaining-gain > tol:
                                     continue
                                 commit(keys, parts)
+                                snapshot.cache_clear()
                                 result['addVias'].extend(pair)
                                 for v in pair:
                                     movable[object()] = v

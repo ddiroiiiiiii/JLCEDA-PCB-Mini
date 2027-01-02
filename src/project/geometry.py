@@ -40,10 +40,24 @@ def rotate(point, angle):
     return x*math.cos(a)+y*math.sin(a), y*math.cos(a)-x*math.sin(a)
 
 
-def transform(rect, x, y, angle):
+def place_point(point, x, y, angle, side='T'):
+    lx, ly = point
+    dx, dy = rotate((lx, -ly if side == 'B' else ly), angle)
+    return x + dx, y + dy
+
+
+def is_through_hole(geom):
+    return bool(geom.get('slots')) or any(
+        p.get('layer') == 12 or (p.get('drill') or 0) > 0 for p in geom.get('pads', ()))
+
+
+def placement_sides(parts, sides=None):
+    return {r: (sides or {}).get(r, p.get('layer', 'T')) for r, p in parts.items()}
+
+
+def transform(rect, x, y, angle, side='T'):
     l,t,r,b = rect
-    return bounds((x+dx,y+dy) for dx,dy in
-                  (rotate((i,j),angle) for i in (l,r) for j in (t,b)))
+    return bounds(place_point((i,j),x,y,angle,side) for i in (l,r) for j in (t,b))
 
 
 def vertices(path):
@@ -90,10 +104,10 @@ def mechanical_paths(kind, v):
         yield ([(finite(x,'x')*MM,-finite(y,'y')*MM) for x,y in points], margin)
 
 
-def placed_slots(geometry, pose):
+def placed_slots(geometry, pose, side='T'):
     from shapely.geometry import Point, Polygon
     for points, margin in geometry.get('slots', ()):
-        coords = [(pose[0]+dx,pose[1]+dy) for dx,dy in (rotate(p,pose[2]) for p in points)]
+        coords = [place_point(p,*pose,side) for p in points]
         shape = Point(coords[0]) if len(coords)==1 else Polygon(coords)
         if not shape.is_valid or shape.is_empty:
             raise ValueError('机械槽轮廓无效')
@@ -111,7 +125,7 @@ def footprint(rows):
             slots.extend(mechanical_paths(kind,v))
         if kind in ('POLY','FILL') and v.get('layerId')==48:
             body.extend(vertices(v.get('path')))
-        if v.get('layerId')==3 and kind in ('POLY','FILL','LINE','ARC'):
+        if v.get('layerId') in (3,4) and kind in ('POLY','FILL','LINE','ARC'):
             try:
                 paths = v['path']
                 for path in paths if isinstance(paths[0],list) else [paths]:
@@ -212,8 +226,8 @@ def project_geometry(path, kept_refs=None, replacements=None, *, selection=None)
     cache = {}
     for ref,p in parts.items():
         fp = p['footprint']
-        if p['layer']!='T' or p['posMm'] is None:
-            raise ValueError(f'{ref} 目前仅支持有坐标的顶面器件')
+        if p['layer'] not in ('T','B') or p['posMm'] is None:
+            raise ValueError(f'{ref} 需要有坐标的顶面或底面器件')
         try:
             if fp not in cache:
                 cache[fp] = footprint(docs['FOOTPRINT',fp])

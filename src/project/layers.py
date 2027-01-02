@@ -11,6 +11,16 @@ LAYER_IDS = {'T':1,'I1':15,'I2':16,'I3':17,'I4':18,'B':2}
 LAYER_NAMES = {1:('T',), 2:('T','B'), 4:('T','I1','I2','B'), 6:tuple(LAYER_IDS)}
 
 
+def pin_key(pad):
+    # Opposite SMDs may share a center without electrical contact.
+    return pad['xy'],pad.get('copperLayer','T')
+
+
+def pin_layers(pad,names):
+    return [i for i,name in enumerate(names)
+            if pad.get('through') or pad.get('copperLayer','T')==name]
+
+
 def runs(trace):
     if 'runs' in trace:
         if 'points' in trace or not isinstance(trace['runs'],list) or not trace['runs']:
@@ -31,7 +41,7 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify,
     def snap(pt):
         return round(pt[0]/step),round(pt[1]/step)
     ex,ey = snap(end['xy'])
-    dest = {(ex,ey,z) for z in range(len(layer_names) if end.get('through') else 1) if legal((ex,ey,z))}
+    dest = {(ex,ey,z) for z in pin_layers(end,layer_names) if legal((ex,ey,z))}
     if not dest:
         dest = set(end.get('access',()))
     if not dest:
@@ -108,7 +118,7 @@ def search(seeds,end,planes,via_blocked,limits,via_limits,step,penalty,simplify,
 
 def add_pin(seeds,pad,step,layer_names=LAYER_NAMES[2]):
     x,y = pad['xy']
-    for z in range(len(layer_names) if pad.get('through') else 1):
+    for z in pin_layers(pad,layer_names):
         seeds[round(x/step),round(y/step),z] = (x,y)
 
 
@@ -158,7 +168,7 @@ def dual_route(c,pads,r,order,simplify,retained=(),layer_names=None):
                     obstacles[layer].append((rect,gap+radius+extra))
             no_via.block(rect,gap+via+extra-EPS,step)
         for p in pads:
-            block(p['rect'],indices if p.get('both') else (0,),0,p['net']!=net)
+            block(p['rect'],indices if p.get('both') else pin_layers(p,layer_names),0,p['net']!=net)
         # Conservative grid envelopes, exact continuous shapes in verify().
         for shape,margin in c.get('slots',()):
             rect = shape.bounds
@@ -190,7 +200,7 @@ def dual_route(c,pads,r,order,simplify,retained=(),layer_names=None):
             initial = round(x/step),round(y/step)
             lo,mx,my = lim
             result = []
-            for z in range(len(layer_names) if p.get('through') else 1):
+            for z in pin_layers(p,layer_names):
                 if initial not in planes[z] and lo<=initial[0]<=mx and lo<=initial[1]<=my:
                     continue
                 left,top,right,bottom = p['rect']
@@ -215,7 +225,7 @@ def dual_route(c,pads,r,order,simplify,retained=(),layer_names=None):
                 seeds[cell] = p['xy']
         budget = r['limits'].get(net,{}).get('maxVias',float('inf'))
         budget -= sum(n==net for n,_ in vias)
-        pins = {p['xy']:p for p in pads if p['net']==net}
+        pins = {pin_key(p):p for p in pads if p['net']==net}
         pending = set(pins)
         seeds = {}
         tree = {min(pending)}
@@ -225,13 +235,15 @@ def dual_route(c,pads,r,order,simplify,retained=(),layer_names=None):
         for path in retained:
             if path['net']==net:
                 add_tracks(seeds,path['runs'],step,layer_names)
-                endpoint = tuple(path['runs'][-1]['points'][-1])
+                leg = path['runs'][-1]
+                xy = tuple(leg['points'][-1])
+                endpoint = (xy,leg['layer']) if (xy,leg['layer']) in pins else (xy,'TB')
                 tree.add(endpoint)
                 seed_pin(seeds,pins[endpoint])
         pending -= tree
         while pending:
-            _,_,b = min((abs(x-u)+abs(y-v),(x,y),(u,v))
-                        for x,y in tree for u,v in pending)
+            _,_,b = min((abs(a[0][0]-b[0][0])+abs(a[0][1]-b[0][1]),a,b)
+                        for a in tree for b in pending)
             cost = max(1,ceil(r['viaPenalty']/step))
             disabled = (1,0,0)
             target = dict(pins[b],access=access(pins[b]))

@@ -11,11 +11,11 @@ from zipfile import BadZipFile
 
 from shapely import STRtree
 from shapely.geometry import LineString, Point, box
-from src.project.layers import LAYER_NAMES, dual_route, runs
+from src.project.layers import LAYER_NAMES, dual_route, pin_key, pin_layers, runs
 from src.project.outline import region, blocked_cells
 
 from src.project.fit import constraints, validate, vector
-from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL, placed_slots, finite, replacement_info, project_geometry, rotate, transform
+from src.project.geometry import SLOT_TRACK, SLOT_RING, SLOT_DRILL, placed_slots, finite, replacement_info, project_geometry, placement_sides, place_point, transform
 from src.project.inspect import board_source, fingerprint, power
 
 EPS = 1e-7
@@ -33,10 +33,12 @@ def inputs(path, layout, index, geometry=None,replacements=None):
     c = constraints(layout['constraints'],parts,[board['width'],board['height']],board)
     if type(index)!=int or not 0<=index<len(layout['candidates']):
         raise ValueError('布局候选序号无效')
-    poses = layout['candidates'][index]['poses']
+    candidate = layout['candidates'][index]
+    poses = candidate['poses']
+    sides = placement_sides(parts,candidate.get('sides'))
     if set(poses)!=set(parts) or tuple(layout['sizeMm'])!=c['size']:
         raise ValueError('布局位号或尺寸不一致')
-    issues,_ = validate(parts,c,poses)
+    issues,_ = validate(parts,c,poses,sides)
     if issues:
         raise ValueError(f'候选未通过几何复验 {issues[0]}')
     pads = []
@@ -48,19 +50,27 @@ def inputs(path, layout, index, geometry=None,replacements=None):
         if not nets or set(nets)-{pad['pin'] for pad in shapes}:
             raise ValueError(f'{r} 缺少焊盘或网络')
         for pad in shapes:
-            if pad['layer'] not in (1,12):
+            if pad['layer'] not in (1,2,12):
                 raise ValueError(f'{r} 不支持的焊盘层')
-            dx,dy = rotate(pad['center'],pose[2])
-            xy = (round(pose[0]+dx,7),round(pose[1]+dy,7))
+            side = sides[r]
+            xy = tuple(round(v,7) for v in place_point(pad['center'],*pose,side))
+            both = pad['layer']==12 or pad['drill']>0
+            layer = 3-pad['layer'] if side=='B' and pad['layer']!=12 else pad['layer']
             pads.append(dict(ref=r,pin=pad['pin'],net=nets.get(pad['pin']) or '',
-                             drill=pad['drill'],both=pad['layer']==12 or pad['drill']>0,
+                             drill=pad['drill'],both=both,layer=layer,
+                             copperLayer='TB' if both else 'B' if layer==2 else 'T',
                              through=pad['layer']==12 and pad['plated'] and pad['drill']>0,
-                             xy=xy,rect=transform(pad['box'],*pose)))
+                             xy=xy,rect=transform(pad['box'],*pose,side=side)))
     info = replacement_info(parts)
     if any(layout.get(k) != info.get(k) for k in ('replacedRefs','replacementsId')):
         raise ValueError('替换清单与布局不一致，请核对 --replacements')
-    identity = fingerprint([source,c,poses,info] if info else [source,c,poses])
-    c['slots'] = [slot for ref,p in parts.items() for slot in placed_slots(p['geometry'],poses[ref])]
+    key = [source,c,poses]
+    if info:
+        key.append(info)
+    if 'B' in sides.values():
+        key.append(sides)
+    identity = fingerprint(key)
+    c['slots'] = [slot for ref,p in parts.items() for slot in placed_slots(p['geometry'],poses[ref],sides[ref])]
     return c,pads,identity
 
 
@@ -187,7 +197,7 @@ def trace_width(r,net):
 def obstacles(c,pads,prior,net,r):
     radius = trace_width(r,net)/2
     for pad in pads:
-        if pad['net']!=net:
+        if pad['net']!=net and (pad.get('both') or pad.get('copperLayer','T')=='T'):
             yield pad['rect'],r['clearance']+radius
     for shape,margin in c.get('slots',()):
         yield shape.bounds,margin+SLOT_TRACK+radius
@@ -298,15 +308,15 @@ def miter_traces(c,pads,r,paths,locked=(),straighten=False,returns=()):
     """Trim grid corners in place, preserving all branch anchors and vias."""
     gap = r['clearance']
     w,h = c['size']
-    fixed = [(p['net'],box(*p['rect']),p.get('both',False),gap) for p in pads]
-    fixed.extend((None,box(*q),True,gap) for q in c['keepouts'])
-    fixed.extend((None,g,True,m+SLOT_TRACK) for g,m in c.get('slots',()))
-    fixed.extend((None,Point(v['xy']),True,gap+r['viaDiameter']/2) for v in returns)
+    fixed = [(p['net'],box(*p['rect']),None if p.get('both') else p.get('copperLayer','T'),gap) for p in pads]
+    fixed.extend((None,box(*q),None,gap) for q in c['keepouts'])
+    fixed.extend((None,g,None,m+SLOT_TRACK) for g,m in c.get('slots',()))
+    fixed.extend((None,Point(v['xy']),None,gap+r['viaDiameter']/2) for v in returns)
     legs = [(path['net'],leg) for path in paths for leg in runs(path)]
     lines = [LineString(leg['points']) for _,leg in legs]
     for path in paths:
         for leg in runs(path)[1:]:
-            fixed.append((path['net'],Point(leg['points'][0]),True,gap+r['viaDiameter']/2))
+            fixed.append((path['net'],Point(leg['points'][0]),None,gap+r['viaDiameter']/2))
     for i,(net,leg) in enumerate(legs):
         if net in locked:
             continue
@@ -315,7 +325,7 @@ def miter_traces(c,pads,r,paths,locked=(),straighten=False,returns=()):
         radius = trace_width(r,net)/2
         edge = r['edge']+radius
         outline = region(c,edge)
-        obstacles = [(g,d+radius) for n,g,both,d in fixed if n!=net and (both or layer=='T')]
+        obstacles = [(g,d+radius) for n,g,z,d in fixed if n!=net and z in (None,layer)]
         branches,anchors = [],[]
         for j,(other,run) in enumerate(legs):
             if i==j or layer!=run['layer']:
@@ -393,7 +403,7 @@ def grid_route(c,pads,r,order):
         blocked = cache[radius].copy()
         for rect,margin in obstacles(c,pads,paths,net,r):
             blocked.block(rect,margin+step/2-EPS,step)
-        pending = set(nets[net])
+        pending = {p['xy'] for p in pads if p['net']==net and pin_layers(p,('T',))}
         # Snapped endpoints outside the free grid cannot be routed. Keep them
         # in the independent connectivity check, but still connect other pads.
         pending = {p for p in pending if (round(p[0]/step),round(p[1]/step)) not in blocked
@@ -431,8 +441,9 @@ def verify(c,pads,r,paths,order,return_vias=()):
     check_policy(r,order)
     affected = set()
     lengths = defaultdict(float)
-    pad_shapes = [(p['net'],box(*p['rect']),p.get('both',False)) for p in pads]
-    through = {(p['net'],p['xy']) for p in pads if p.get('through')}
+    pad_shapes = [(p['net'],box(*p['rect']),None if p.get('both') else p.get('copperLayer','T')) for p in pads]
+    names = LAYER_NAMES[r['layers']]
+    endpoints = {(p['net'],p['xy'],names[i]):pin_key(p) for p in pads for i in pin_layers(p,names)}
     keepouts = [box(*q) for q in c['keepouts']]
     tracks,issues,vias = [],[],[]
     connected_lines = defaultdict(list)
@@ -463,7 +474,7 @@ def verify(c,pads,r,paths,order,return_vias=()):
                 raise ValueError(f'走线 {i} 需要有效正交线段')
             if j==0:
                 start = pts[0]
-                if start not in nets[net] or (layer!='T' and (net,start) not in through):
+                if (net,start,layer) not in endpoints:
                     # Attach only to an already validated path on the same net and layer.
                     point = Point(start)
                     anchor = next((pin for line,pin in connected_lines[net,layer]
@@ -471,6 +482,8 @@ def verify(c,pads,r,paths,order,return_vias=()):
                     if anchor is None:
                         raise ValueError(f'走线 {i} 起止焊盘无效，或分支没有接入同层同网走线')
                     start = anchor
+                else:
+                    start = endpoints[net,start,layer]
             else:
                 if last!=pts[0] or layer==legs[j-1]['layer']:
                     raise ValueError(f'走线 {i} 换层处断开或图层重复')
@@ -482,8 +495,8 @@ def verify(c,pads,r,paths,order,return_vias=()):
             corners = [b for a,b,d in zip(pts,pts[1:],pts[2:]) if right_angle(a,b,d)]
             count = len(corners)
             for b in corners:
-                if b in starts[net,layer] or any(n==net and (layer=='T' or both) and g.covers(Point(b))
-                                                  for n,g,both in pad_shapes):
+                if b in starts[net,layer] or any(n==net and z in (None,layer) and g.covers(Point(b))
+                                                  for n,g,z in pad_shapes):
                     junctions += 1
             angles += count
             if count and r.get('forbidRightAngles'):
@@ -495,7 +508,7 @@ def verify(c,pads,r,paths,order,return_vias=()):
             l,t,u,b = line.bounds
             if min(l,t,w-u,h-b)<edge-EPS or (track_region is not None and not track_region.covers(line)):
                 issues.append([i,net,'板边净距不足'])
-            near = {n for n,g,both in pad_shapes if n!=net and (layer=='T' or both)
+            near = {n for n,g,z in pad_shapes if n!=net and z in (None,layer)
                     and line.distance(g)<gap+radius-EPS}
             if near:
                 affected.update(near)
@@ -510,8 +523,9 @@ def verify(c,pads,r,paths,order,return_vias=()):
                 issues.append([i,net,'异网走线净距不足'])
             tracks.append((net,layer,line))
             connected_lines[net,layer].append((line,start))
-        if last not in nets[net] or (legs[-1]['layer']!='T' and (net,last) not in through):
+        if (net,last,legs[-1]['layer']) not in endpoints:
             raise ValueError(f'走线 {i} 起止焊盘无效')
+        last = endpoints[net,last,legs[-1]['layer']]
         linked[net][start].add(last)
         linked[net][last].add(start)
     # Return vias do not by themselves prove connectivity to a ground plane.
@@ -545,7 +559,7 @@ def verify(c,pads,r,paths,order,return_vias=()):
             issues.append([i,net,'过孔间距不足'])
     opens,groups = [],{}
     for net in order:
-        remaining = set(nets[net])
+        remaining = {pin_key(p) for p in pads if p['net']==net}
         chunks = []
         while remaining:
             todo = {min(remaining)}
@@ -556,7 +570,7 @@ def verify(c,pads,r,paths,order,return_vias=()):
                 todo.update(linked[net][point]-seen)
             remaining -= seen
             chunks.append([dict(ref=p.get('ref'),pin=p.get('pin'),xy=list(p['xy']))
-                           for p in pads if p['net']==net and p['xy'] in seen])
+                           for p in pads if p['net']==net and pin_key(p) in seen])
         if len(chunks)>1:
             opens.append(net)
             groups[net] = chunks
@@ -634,7 +648,14 @@ def direct_pairs(data,report,profile):
             dx,dy = abs(b[0]-a[0]),abs(b[1]-a[1])
             if dx and dy and abs(dx-dy)>EPS:
                 break
-            paths.append(dict(net=n,runs=[dict(layer='T',points=[a,b])]) if r['layers']>1
+            names = LAYER_NAMES[r['layers']]
+            common = set(range(len(names)))
+            for pad in pads:
+                if pad['net']==n:
+                    common.intersection_update(pin_layers(pad,names))
+            if not common:
+                break
+            paths.append(dict(net=n,runs=[dict(layer=names[min(common)],points=[a,b])]) if r['layers']>1
                          else dict(net=n,points=[a,b]))
         else:
             result = verify(c,pads,r,paths,order)

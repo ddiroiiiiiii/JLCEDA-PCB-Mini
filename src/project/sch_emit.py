@@ -553,6 +553,21 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replaceme
                 for dh,dv in dev_rows:
                     if dh['type']=='META' and isinstance(dv.get('attributes'),dict):
                         dv['attributes']['Footprint'] = pcb_fp
+            elif not pcb_fp:
+                target_fp = chosen[ref][3].get('Footprint') or dev_fp
+                if target_fp and ('FOOTPRINT',target_fp) in docs:
+                    part[1].setdefault('attrs',{})['Footprint'] = target_fp
+                    part[3]['Footprint'] = target_fp
+            sch_name = chosen[ref][3].get('Name')
+            if sch_name and not part[3].get('Name'):
+                part[1].setdefault('attrs',{})['Name'] = sch_name
+                part[3]['Name'] = sch_name
+            sch_sym = chosen[ref][3].get('Symbol')
+            dev_sym = dev_attrs.get('Symbol')
+            if sch_sym and dev_sym and dev_sym!=sch_sym and ('SYMBOL',sch_sym) in docs:
+                for dh,dv in dev_rows:
+                    if dh['type']=='META' and isinstance(dv.get('attributes'),dict):
+                        dv['attributes']['Symbol'] = sch_sym
         sync(chosen[ref],ref,ident)
     boxes = {r:bbox(docs,item) for r,item in chosen.items()}
     bodies,vertical = {},{}

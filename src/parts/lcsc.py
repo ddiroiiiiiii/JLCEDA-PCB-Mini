@@ -164,8 +164,11 @@ class Editor:
 
     def close(self):
         if self.sid:
-            self.call("session","close","--session",self.sid)
-            self.sid=None
+            try:
+                self.call("session","close","--session",self.sid)
+            finally:
+                self.sid=None
+                time.sleep(0.8)
 
 
 def verify(items,rows):

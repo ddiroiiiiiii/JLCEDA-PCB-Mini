@@ -110,7 +110,7 @@ def select_silkscreen(path,layout,replacements,require_all,summary):
             continue
         # label mutates attributes. Give each trial its own minimal component rows.
         rows = [(dict(type='COMPONENT',id=r),dict(attrs=dict(Designator=r))) for r in parts]
-        report = silkscreen.label(rows,parts,candidate['poses'],rules)
+        report = silkscreen.label(rows,parts,candidate['poses'],rules,sides=candidate.get('sides'))
         scores[i] = (len(report['unresolved']),report['placed'])
         if not require_all:
             break

@@ -1,23 +1,25 @@
-"""Top silkscreen clearance and designators, in board coordinates (mm, y down)."""
+"""Per-side silkscreen clearance and designators, in board coordinates (mm, y down)."""
 from math import hypot
 
-from src.project.geometry import transform
+from src.project.geometry import transform, placement_sides, is_through_hole
 from src.project.inspect import MM
 from src.project.outline import contains
 
 
-def envelope(g,pose):
-    return transform(g.get('assemblyBox',g['box']),*pose)
+def envelope(g,pose,side='T'):
+    return transform(g.get('assemblyBox',g['box']),*pose,side)
 
 
 def separation(a,b):
     return max(a[0]-b[2],b[0]-a[2],a[1]-b[3],b[1]-a[3])
 
 
-def spread(parts,initial,c,legal,large=True):
+def spread(parts,initial,c,legal,large=True,sides=None):
     """Keep the electrical placement, allowing short legal translations."""
     poses = dict(initial)
-    boxes = {r:envelope(parts[r]['geometry'],p) for r,p in poses.items()}
+    sides = placement_sides(parts,c.get('sides') if sides is None else sides)
+    through = {r for r in poses if is_through_hole(parts[r]['geometry'])}
+    boxes = {r:envelope(parts[r]['geometry'],p,sides[r]) for r,p in poses.items()}
     grid = c['grid']
     sizes = {r:min(b[2]-b[0],b[3]-b[1]) for r,b in boxes.items()}
     targets = {r:min(1.8,.65+.18*s) for r,s in sizes.items()}
@@ -26,6 +28,10 @@ def spread(parts,initial,c,legal,large=True):
         for r in sorted(poses.keys()-c['fixed'].keys()):
             x,y,a = poses[r]
             ox,oy,_ = initial[r]
+            peers = {q:b for q,b in boxes.items() if q!=r and
+                     (sides[q]==sides[r] or q in through or r in through)}
+            blocked = [b for q,b in peers.items() if sides[q]==sides[r] or q in through]
+            blocked.extend(c.get('keepouts',()))
             def cost(rect,shift):
                 # Prefer at least one usable text lane, including beside passives.
                 l,t,u,b = rect
@@ -34,9 +40,10 @@ def spread(parts,initial,c,legal,large=True):
                 slots = ((cx-length,t-1.1,cx+length,t-.1),(cx-length,b+.1,cx+length,b+1.1),
                          (l-1.1,cy-length,l-.1,cy+length),(u+.1,cy-length,u+1.1,cy+length))
                 room = any(min(a,d,c['size'][0]-e,c['size'][1]-f)>.1 and
-                           all(q==r or separation((a,d,e,f),other)>=.08 for q,other in boxes.items())
+                           all(separation((a,d,e,f),other)>=.08 for other in blocked)
                            for a,d,e,f in slots)
-                gaps = [(separation(rect,b),min(targets[r],targets[q])) for q,b in boxes.items() if q!=r]
+                gaps = [(separation(rect,b),min(targets[r],targets[q])) for q,b in peers.items()]
+                gaps.extend((separation(rect,b),0) for b in c.get('keepouts',()))
                 penalty = sum(max(0,target-d)**2 for d,target in gaps)+.035*shift
                 if parts[r].get('module')=='headers_connectors' and rect[2]-rect[0]>rect[3]-rect[1]:
                     penalty += .1*abs(rect[0]+rect[2]-c['size'][0])
@@ -49,20 +56,27 @@ def spread(parts,initial,c,legal,large=True):
                 shift = hypot(pose[0]-ox,pose[1]-oy)
                 if shift>(2.5 if large and sizes[r]<2 and parts[r].get('pinCount')==2 else 1.2):
                     continue
-                box = envelope(parts[r]['geometry'],pose)
+                box = envelope(parts[r]['geometry'],pose,sides[r])
                 score = cost(box,shift)
                 if score<best and legal(r,pose,poses):
                     poses[r],boxes[r],best = pose,box,score
-    if large and any(separation(boxes[r],boxes[q])<0 for r in boxes for q in boxes if r<q):
-        alt = spread(parts,initial,c,legal,False)
-        if overlap_count(parts,alt)<overlap_count(parts,poses):
+    if large and overlap_count(parts,poses,sides):
+        alt = spread(parts,initial,c,legal,False,sides)
+        if overlap_count(parts,alt,sides)<overlap_count(parts,poses,sides):
             return alt
     return poses
 
 
-def overlap_count(parts,poses):
-    boxes = [envelope(parts[r]['geometry'],p) for r,p in poses.items()]
-    return sum(separation(b,q)<0 for i,b in enumerate(boxes) for q in boxes[:i])
+def overlap_count(parts,poses,sides=None):
+    sides = placement_sides(parts,sides)
+    through = {r for r in poses if is_through_hole(parts[r]['geometry'])}
+    boxes = {r:envelope(parts[r]['geometry'],p,sides[r]) for r,p in poses.items()}
+    return sum(separation(b,boxes[q])<0 for r,b in boxes.items() for q in boxes
+               if r<q and (sides[r]==sides[q] or r in through or q in through))
+
+
+def label_obstacles(boxes,sides,through,r):
+    return {q:b for q,b in boxes.items() if sides[q]==sides[r] or q in through}
 
 
 def choices(box,attr,ref,boxes,c,*,fonts=None,owner=None):
@@ -152,8 +166,10 @@ def assign(options):
     return selected
 
 
-def label(rows,parts,poses,c):
-    boxes = {r:envelope(parts[r]['geometry'],p) for r,p in poses.items()}
+def label(rows,parts,poses,c,sides=None):
+    sides = placement_sides(parts,c.get('sides') if sides is None else sides)
+    through = {r for r in poses if is_through_hole(parts[r]['geometry'])}
+    boxes = {r:envelope(parts[r]['geometry'],p,sides[r]) for r,p in poses.items()}
     from src.project.sch_emit import instances
     attrs = {}
     for header,body,children,fields in list(instances(rows)):
@@ -171,28 +187,33 @@ def label(rows,parts,poses,c):
     options = {}
     for r,v in attrs.items():
         g = parts[r]['geometry']
-        owner = [transform(p['box'],*poses[r]) for p in g['pads']] if g.get('pads') else None
-        options[r] = sorted(choices(boxes[r],v,r,boxes,c,fonts=(32,28,24),owner=owner),key=lambda x:x[0])
+        owner = [transform(p['box'],*poses[r],sides[r]) for p in g['pads']] if g.get('pads') else None
+        options[r] = sorted(choices(boxes[r],v,r,label_obstacles(boxes,sides,through,r),c,fonts=(32,28,24),owner=owner),key=lambda x:x[0])
     def quality(selection):
         return (-len(selection),sum(s[0]>1e-6 for s,_,_ in selection.values()),
                 len({v['fontSize'] for _,_,v in selection.values()}),sum(s[1] for s,_,_ in selection.values()),
                 sum(s[2] for s,_,_ in selection.values()),sum(s[3] for s,_,_ in selection.values()),
                 -sum(v['fontSize'] for _,_,v in selection.values()))
-    variants = [assign({r:[v for v in items if v[2]['fontSize']==size] for r,items in options.items()})
-                for size in (32,28,24)]
-    if not any(len(v)==len(options) and quality(v)[1]==0 for v in variants):
-        variants.append(assign(options))
-    selected = min(variants,key=quality)
+    def select(options):
+        variants = [assign({r:[v for v in items if v[2]['fontSize']==size] for r,items in options.items()})
+                    for size in (32,28,24)]
+        if not any(len(v)==len(options) and quality(v)[1]==0 for v in variants):
+            variants.append(assign(options))
+        return min(variants,key=quality)
+    selected = {}
+    for face in ('T','B'):
+        selected.update(select({r:v for r,v in options.items() if sides[r]==face}))
     placed = {}
     ambiguous = []
     for ref,attr in attrs.items():
+        layer = 4 if sides[ref]=='B' else 3
         if ref not in selected:
-            attr.update(valueVisible=False,keyVisible=False)
+            attr.update(valueVisible=False,keyVisible=False,layerId=layer,mirror=False,reverse=False)
             continue
         score,rect,fields = selected[ref]
         if score[0]>1e-6:
             ambiguous.append(ref)
-        attr.update(fields)
+        attr.update(fields,layerId=layer)
         placed[ref] = rect
     return dict(fontsMil={r:v['fontSize'] for r,(_,_,v) in selected.items()},
                 sides={r:('top','bottom','middle','left','right')[score[2]] for r,(score,_,_) in selected.items()},
@@ -200,19 +221,21 @@ def label(rows,parts,poses,c):
                 placed=len(placed),angles={r:attrs[r]['angle'] for r in placed},unresolved=sorted(boxes.keys()-placed.keys()),
                 checkAssociation=ambiguous,estimatedBoxesMm=placed,
                 envelopeConflicts=[[r,s] for r in sorted(boxes) for s in sorted(boxes)
-                                   if r<s and separation(boxes[r],boxes[s])<0],
+                                   if r<s and (sides[r]==sides[s] or r in through or s in through) and separation(boxes[r],boxes[s])<0],
                 unsupportedGraphics=sorted(r for r in boxes if parts[r]['geometry'].get('unknownSilk')))
 
 
-def reserve_labels(parts,initial,c,legal):
+def reserve_labels(parts,initial,c,legal,sides=None):
     """Find short translations of crowded passives with room for a 24 mil label."""
     poses = dict(initial)
-    boxes = {r:envelope(parts[r]['geometry'],p) for r,p in poses.items()}
+    sides = placement_sides(parts,c.get('sides') if sides is None else sides)
+    through = {r for r in poses if is_through_hole(parts[r]['geometry'])}
+    boxes = {r:envelope(parts[r]['geometry'],p,sides[r]) for r,p in poses.items()}
     labels = {}
     attr = dict(fontSize=24)
     def free(r,box):
-        for score,rect,_ in choices(box,attr,r,boxes,c):
-            if score[0]<1e-6 and all(separation(rect,b)>=.12 for b in labels.values()):
+        for score,rect,_ in choices(box,attr,r,label_obstacles(boxes,sides,through,r),c):
+            if score[0]<1e-6 and all(separation(rect,b)>=.12 for q,b in labels.items() if sides[q]==sides[r]):
                 return rect
     for r in sorted(poses,key=lambda r:(r not in c['fixed'],-len(r),r)):
         rect = free(r,boxes[r])
@@ -231,10 +254,11 @@ def reserve_labels(parts,initial,c,legal):
         trials.extend((i,j,angle) for angle in rotations[:1] for _,i,j in [(0,0,0),*offsets])
         for i,j,angle in trials:
             p = (round(x+i*step,7),round(y+j*step,7),angle)
-            box = envelope(parts[r]['geometry'],p)
-            if any(q!=r and separation(box,b)<.1 for q,b in boxes.items()):
+            box = envelope(parts[r]['geometry'],p,sides[r])
+            if any(q!=r and (sides[q]==sides[r] or r in through or q in through) and separation(box,b)<.1 for q,b in boxes.items()):
                 continue
-            if any(separation(box,b)<.1 for b in labels.values()) or not legal(r,p,poses):
+            if any(separation(box,b)<.1 for q,b in labels.items()
+                   if sides[q]==sides[r] or r in through) or not legal(r,p,poses):
                 continue
             rect = free(r,box)
             if rect:
@@ -243,18 +267,21 @@ def reserve_labels(parts,initial,c,legal):
     return poses
 
 
-def assembly_map(path,parts,poses,c,report):
+def assembly_map(path,parts,poses,c,report,sides=None):
     """Printable component key alongside the estimated front silkscreen."""
     import xml.etree.ElementTree as ET
     w,h = c['size']
-    boxes = {r:transform(parts[r]['geometry']['box'],*p) for r,p in poses.items()}
+    sides = placement_sides(parts,c.get('sides') if sides is None else sides)
+    dual = any(sides[r]=='B' for r in poses)
+    boxes = {r:transform(parts[r]['geometry']['box'],*p,sides[r]) for r,p in poses.items()}
     left = min(0,*(b[0] for b in boxes.values()))
     top = min(0,*(b[1] for b in boxes.values()))
     width = max(w,*(b[2] for b in boxes.values()))-left
     height = max(h,*(b[3] for b in boxes.values()))-top
     unit = max(width,height)/40
+    page_height = (height+9*unit)*(2 if dual else 1)
     svg = ET.Element('svg',xmlns='http://www.w3.org/2000/svg',width='1500',
-                     viewBox=f'0 0 {2*width+9*unit} {height+9*unit}')
+                     viewBox=f'0 0 {2*width+9*unit} {page_height}')
     svg.set('font-family','DejaVu Sans, sans-serif')
     def rect(group,box,color):
         x,y,right,bottom = box
@@ -263,9 +290,13 @@ def assembly_map(path,parts,poses,c,report):
         t = ET.SubElement(group,'text',transform=f'translate({x} {y}) rotate({-90 if vertical else 0})',
                           fill=color,style=f'font-size:{size}px;text-anchor:middle;dominant-baseline:central')
         t.text = label
-    rect(svg,(0,0,2*width+9*unit,height+9*unit),'#f2f5f6')
-    for i,title in enumerate(('01   ASSEMBLY  /  TOP','02   SILK  /  ESTIMATE')):
-        g = ET.SubElement(svg,'g',transform=f'translate({3*unit-left+i*(width+3*unit)} {5*unit-top})')
+    rect(svg,(0,0,2*width+9*unit,page_height),'#f2f5f6')
+    titles = (('01 ASSEMBLY / TOP','02 SILK / TOP','03 ASSEMBLY / BOTTOM','04 SILK / BOTTOM')
+              if dual else ('01   ASSEMBLY  /  TOP','02   SILK  /  ESTIMATE'))
+    for index,title in enumerate(titles):
+        row,i = divmod(index,2)
+        face = 'B' if row else 'T'
+        g = ET.SubElement(svg,'g',transform=f'translate({3*unit-left+i*(width+3*unit)} {5*unit-top+row*(height+9*unit)})')
         text(g,left+width/2,top-2.5*unit,title,min(1.1*unit,width/16),'#183c45')
         if c.get('profile'):
             d = ' '.join('M'+' L'.join(f'{x} {y}' for x,y in ring)+' Z' for ring in c['profile']['rings'])
@@ -279,16 +310,24 @@ def assembly_map(path,parts,poses,c,report):
                 for key,color in [('padDiameterMm','#eec682'),('diameterMm','#f2f5f6')]:
                     ET.SubElement(g,'circle',cx=str(x),cy=str(y),r=str(hole[key]/2),fill=color)
         for ref,b in boxes.items():
+            if sides[ref]!=face and not is_through_hole(parts[ref]['geometry']):
+                continue
             rect(g,b,'#9a502a' if not i and ref in report['unresolved'] else '#316868')
             if i:
                 for pad in parts[ref]['geometry']['pads']:
-                    rect(g,transform(pad['box'],*poses[ref]),'#eec682')
+                    rect(g,transform(pad['box'],*poses[ref],sides[ref]),'#eec682')
         for ref,(l,t,r,b) in (report['estimatedBoxesMm'] if i else boxes).items():
+            if sides[ref]!=face:
+                continue
             size = min(1.1*unit,.72*min(r-l,b-t),max(r-l,b-t)/(.85*len(ref)))
             vertical = report['angles'][ref]==90 if i else b-t>r-l
             text(g,(l+r)/2,(t+b)/2,ref,size,'white',vertical)
-    text(svg,width+4.5*unit,height+7*unit,
+    text(svg,width+4.5*unit,page_height-2*unit,
          f'{w:g} × {h:g} mm    /    Orange = assembly key only    /    {report["placed"]} of {len(poses)} on silk',
          min(.85*unit,(2*width+8*unit)/48),'#183c45')
     with path.open('xb') as stream:
         ET.ElementTree(svg).write(stream,encoding='utf-8',xml_declaration=True)
+
+
+def assembly_svg(path, parts, poses, c, silk, sides=None):
+    assembly_map(path,parts,poses,c,silk,sides)
