@@ -122,3 +122,53 @@ class Sync3DTest(unittest.TestCase):
         layout = fit_project(self.proj, {})
         with self.assertRaisesRegex(ValueError, '--sync-3d 需要 --eda'):
             build_project(self.proj, layout, self.root / 'out', no_schematic=True, sync_3d=True)
+
+    def test_sync_updates_sch_page_attr_rows_and_aligns_pcb_stale_attrs(self):
+        # Add a SCH_PAGE component whose 3D Model lives on separate ATTR rows (as in real .esch2 files),
+        # plus stale PCB-only custom attributes (Standardization Check & datasheet param) absent from SCH.
+        sch_path = self.proj.parent / 'sch/Main/Parts.esch2'
+        sch_lines = sch_path.read_text(encoding='utf-8').splitlines(keepends=True)
+        insert_at = next(i + 1 for i, ln in enumerate(sch_lines) if '"CANVAS"' in ln)
+        comp_lines = [
+            row('COMPONENT', 'sc1', partId='p1', x=100, y=100, rotation=0, isMirror=False, yAxisDirection='up', attrs={}),
+            row('ATTR', 'sa1', parentId='sc1', key='Designator', value='CN1'),
+            row('ATTR', 'sa2', parentId='sc1', key='Unique ID', value='id1'),
+            row('ATTR', 'sa3', parentId='sc1', key='Device', value='dev1'),
+            row('ATTR', 'sa4', parentId='sc1', key='Symbol', value='sym1'),
+            row('ATTR', 'sa5', parentId='sc1', key='3D Model', value='5cc63648eb1041ff813a836ee0942c91'),
+            row('ATTR', 'sa6', parentId='sc1', key='3D Model Title', value='CONN-TH_PH2.00-LI-2P'),
+            row('ATTR', 'sa7', parentId='sc1', key='3D Model Transform', value='236,181,0,180,0,0,0,23,-137'),
+        ]
+        sch_path.write_text(''.join(sch_lines[:insert_at] + comp_lines + sch_lines[insert_at:]), encoding='utf-8')
+        pcb_path = self.proj.parent / 'pcb/PCB1.epcb2'
+        pcb_text = pcb_path.read_text(encoding='utf-8').replace(
+            '"Unique ID":"id1"',
+            '"Unique ID":"id1","Standardization Check":"true","Noise density(eN)":"3.5nV"',
+        )
+        pcb_path.write_text(pcb_text, encoding='utf-8')
+
+        fake = lambda codes, eda: {
+            'C131337': {
+                'model': '8f6597c354734a188d803e769ef5de47|0819f05c4eef4c71ace90d822a990e87',
+                'title': 'CONN-TH_B2B-PH-K-S',
+                'transform': '232,177,0,0,0,0,0,22,-133',
+                'mpn': 'B2B-PH-K-S',
+            }
+        }
+        res = sync_project_3d(self.proj, 'mock-eda', lookup=fake)
+        self.assertGreaterEqual(res['updatedInstances'], 1)
+        sch_docs = documents(sch_path)
+        sch_page = next(rows for (k, _), rows in sch_docs.items() if k == 'SCH_PAGE')
+        attr_vals = {v['key']: v['value'] for h, v in sch_page if h['type'] == 'ATTR' and v.get('parentId') == 'sc1'}
+        self.assertEqual(attr_vals['3D Model'], '8f6597c354734a188d803e769ef5de47|0819f05c4eef4c71ace90d822a990e87')
+        self.assertEqual(attr_vals['3D Model Title'], 'CONN-TH_B2B-PH-K-S')
+        self.assertEqual(attr_vals['3D Model Transform'], '232,177,0,0,0,0,0,22,-133')
+
+        # Build with redraw and confirm PCB-only stale attrs are stripped while 3D attrs stay aligned.
+        layout = fit_project(self.proj, {})
+        out_dir = self.root / 'built'
+        build_project(self.proj, layout, out_dir, redraw=True)
+        built_pcb = next(rows for (k, _), rows in documents(out_dir / 'pcb/PCB1.epcb2').items() if k == 'PCB')
+        comp_attrs = next(v['attrs'] for h, v in built_pcb if h['type'] == 'COMPONENT')
+        self.assertNotIn('Standardization Check', comp_attrs)
+        self.assertNotIn('Noise density(eN)', comp_attrs)

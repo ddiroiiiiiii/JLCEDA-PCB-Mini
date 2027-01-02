@@ -709,6 +709,47 @@ def _same_terminals(docs,item,replacement):
             and all(before[n]==after[target] for n,target in mapping.items()))
 
 
+STRUCTURAL_PCB_ATTRS = frozenset({
+    'Designator', 'Unique ID', 'Channel ID', 'Group ID', 'Reuse Block',
+    'Footprint', 'Device', 'Symbol', 'Name', 'Add into BOM', 'Convert to PCB',
+    'PCB Layer', '3D Model', '3D Model Title', '3D Model Transform',
+})
+
+
+def _align_pcb_attrs(docs, rows, pcb, pages):
+    """Strip stale PCB-only custom attributes absent from the paired schematic component."""
+    sch_by_ref = {}
+    for _, items in pages:
+        for item in items:
+            ref = item[3].get(REF)
+            if ref and item[3].get('Convert to PCB') != 'no':
+                sch_by_ref[ref] = item
+    removed_ids = set()
+    for ref, part in pcb.items():
+        sch_item = sch_by_ref.get(ref)
+        if not sch_item:
+            continue
+        dev_attrs = meta(docs.get(('DEVICE', sch_item[3].get('Device')), [])).get('attributes') or {}
+        sch_keys = set(dev_attrs) | set(sch_item[3])
+        body_attrs = part[1].get('attrs')
+        if isinstance(body_attrs, dict):
+            for key in list(body_attrs):
+                if key not in STRUCTURAL_PCB_ATTRS and key not in sch_keys:
+                    del body_attrs[key]
+                    part[3].pop(key, None)
+        kept = []
+        for ah, av in part[2]:
+            key = av.get('key')
+            if key not in STRUCTURAL_PCB_ATTRS and key not in sch_keys and not av.get('showValue'):
+                removed_ids.add(ah['id'])
+                part[3].pop(key, None)
+            else:
+                kept.append((ah, av))
+        part[2][:] = kept
+    if removed_ids:
+        rows[:] = [(h, v) for h, v in rows if not (h.get('type') == 'ATTR' and h.get('id') in removed_ids)]
+
+
 def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False,multi_sheet: bool = False,replacements=None):
     def valid(kind):
         return [r for (k,_),r in docs.items() if k==kind and meta(r) and
@@ -810,6 +851,8 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
                     sync(pcb[ref],ref,ident,channel)
                 page[:] = [(h,v) for h,v in page if h['type']!='ATTR' or h['id'] not in removed]
         result.update(mode='copied')
+    if 'external' not in result:
+        _align_pcb_attrs(docs,rows,pcb,pages)
     for page,items in pages:
         result['pages'].append(page)
         if 'external' not in result:

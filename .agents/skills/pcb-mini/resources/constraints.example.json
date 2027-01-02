@@ -1,0 +1,17 @@
+{
+  "targetSizeMm": [34.0, 36.0],
+  "edgeMarginMm": 0.6,
+  "gapMm": 1.1,
+  "requireAllDesignators": true,
+  "sourceCompact": true,
+  "autoFlip": false,
+  "mechanical": {
+    "cornerRadiusMm": 2.0,
+    "mountingHoles": {
+      "spec": "M2"
+    }
+  },
+  "anchors": {},
+  "overhang": [],
+  "proximity": []
+}

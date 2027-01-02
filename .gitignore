@@ -10,7 +10,10 @@
 __pycache__/
 .venv/
 .codex/
-.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/pcb-mini/
 .easyeda/
 **/board.json
 **/placement.csv

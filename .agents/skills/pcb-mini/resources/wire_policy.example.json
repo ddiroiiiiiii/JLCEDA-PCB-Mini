@@ -1,0 +1,17 @@
+{
+  "reason": "0.50mm fine-pitch IC fanout requires 7 mil power branches; inner GND plane carries bulk return current.",
+  "nets": {
+    "+5V": {
+      "widthMil": 12.0,
+      "reason": "Primary 5V input rail carries full board supply current."
+    },
+    "+3.3V": {
+      "widthMil": 7.0,
+      "reason": "0.50mm pitch MCU/analog IC fanout clearance at 6 mil spacing."
+    },
+    "GND": {
+      "widthMil": 7.0,
+      "reason": "Fine-pitch pin fanout to inner solid GND plane vias."
+    }
+  }
+}

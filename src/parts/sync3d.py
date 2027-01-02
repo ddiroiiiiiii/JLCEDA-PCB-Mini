@@ -82,10 +82,91 @@ def _apply_3d(attrs, entry):
     return changed
 
 
+THREE_D_KEYS = ('3D Model', '3D Model Title', '3D Model Transform')
+
+
+def _sync_doc_rows_3d(rows, dev_attrs_by_id, catalog, force=False):
+    """Update inline COMPONENT.attrs and child ATTR rows for 3D Model keys in a PCB/SCH_PAGE doc."""
+    comps = {}
+    children = {}
+    for h, v in rows:
+        t = h.get('type')
+        if t == 'COMPONENT' and isinstance(v, dict):
+            comps[h.get('id')] = v
+        elif t == 'ATTR' and isinstance(v, dict) and v.get('parentId'):
+            children.setdefault(v['parentId'], []).append((h, v))
+    updated_instances = 0
+    updated_codes = set()
+    for cid, body in comps.items():
+        attrs = body.get('attrs') if isinstance(body.get('attrs'), dict) else {}
+        child_list = children.get(cid, ())
+        child_map = {av['key']: av for _, av in child_list if av.get('key')}
+        dev_id = (attrs.get('Device') or (child_map.get('Device') or {}).get('value')
+                  or body.get('deviceUuid'))
+        dev_attrs = dev_attrs_by_id.get(dev_id, {})
+        code = str(attrs.get('Supplier Part')
+                   or (child_map.get('Supplier Part') or {}).get('value')
+                   or dev_attrs.get('Supplier Part') or '').strip().upper()
+        if not LCSC_RE.match(code) or code not in catalog:
+            continue
+        entry = catalog[code]
+        inst_changed = False
+        if isinstance(body.get('attrs'), dict) and '3D Model' in body['attrs']:
+            if force or not str(body['attrs'].get('3D Model') or '').strip() or '|' not in str(body['attrs'].get('3D Model') or ''):
+                if _apply_3d(body['attrs'], entry):
+                    inst_changed = True
+        if '3D Model' in child_map:
+            cur_model = str(child_map['3D Model'].get('value') or '').strip()
+            if force or not cur_model or '|' not in cur_model:
+                virtual = {k: str(child_map[k].get('value') or '') for k in THREE_D_KEYS if k in child_map}
+                if _apply_3d(virtual, entry):
+                    for k in THREE_D_KEYS:
+                        if k in child_map and k in virtual:
+                            child_map[k]['value'] = virtual[k]
+                    inst_changed = True
+        if inst_changed:
+            updated_instances += 1
+            updated_codes.add(code)
+    return updated_instances, updated_codes
+
+
+def _collect_doc_codes(rows, dev_attrs_by_id, force=False):
+    """Collect LCSC codes whose PCB/SCH_PAGE inline attrs or ATTR rows carry outdated 3D Model values."""
+    comps = {}
+    children = {}
+    for h, v in rows:
+        t = h.get('type')
+        if t == 'COMPONENT' and isinstance(v, dict):
+            comps[h.get('id')] = v
+        elif t == 'ATTR' and isinstance(v, dict) and v.get('parentId'):
+            children.setdefault(v['parentId'], []).append((h, v))
+    codes = set()
+    for cid, body in comps.items():
+        attrs = body.get('attrs') if isinstance(body.get('attrs'), dict) else {}
+        child_map = {av['key']: av for _, av in children.get(cid, ()) if av.get('key')}
+        dev_id = (attrs.get('Device') or (child_map.get('Device') or {}).get('value')
+                  or body.get('deviceUuid'))
+        dev_attrs = dev_attrs_by_id.get(dev_id, {})
+        code = str(attrs.get('Supplier Part')
+                   or (child_map.get('Supplier Part') or {}).get('value')
+                   or dev_attrs.get('Supplier Part') or '').strip().upper()
+        if not LCSC_RE.match(code):
+            continue
+        for val in (attrs.get('3D Model') if '3D Model' in attrs else None,
+                    child_map['3D Model'].get('value') if '3D Model' in child_map else None):
+            if val is None:
+                continue
+            s = str(val).strip()
+            if force or not s or '|' not in s:
+                codes.add(code)
+    return codes
+
+
 def sync_docs_3d(docs, eda, *, force=False, lookup=None):
     """Update 3D Model attributes in-place across parsed project documents."""
     targets = []
     codes = set()
+    dev_attrs_by_id = {}
     for (kind, doc_id), rows in docs.items():
         if kind != 'DEVICE':
             continue
@@ -95,10 +176,14 @@ def sync_docs_3d(docs, eda, *, force=False, lookup=None):
         attrs = meta.get('attributes')
         if not isinstance(attrs, dict):
             continue
+        dev_attrs_by_id[doc_id] = attrs
         code = _needs_sync(attrs, force=force)
         if code:
             targets.append((doc_id, attrs, code))
             codes.add(code)
+    for (kind, _), rows in docs.items():
+        if kind in ('PCB', 'SCH_PAGE'):
+            codes.update(_collect_doc_codes(rows, dev_attrs_by_id, force=force))
 
     catalog = (lookup or query_3d_models)(sorted(codes), eda) if codes else {}
     updated_codes, missing_codes, updated_devices = set(), set(), 0
@@ -111,21 +196,15 @@ def sync_docs_3d(docs, eda, *, force=False, lookup=None):
             updated_devices += 1
             updated_codes.add(code)
 
-    # Also update inline COMPONENT attrs if they already carry an outdated '3D Model' field.
+    # Also update inline COMPONENT attrs and child ATTR rows (e.g. SCH_PAGE .esch2) in lockstep.
     updated_instances = 0
     if catalog:
         for (kind, _), rows in docs.items():
             if kind not in ('PCB', 'SCH_PAGE'):
                 continue
-            for h, v in rows:
-                if h.get('type') != 'COMPONENT' or not isinstance(v, dict):
-                    continue
-                attrs = v.get('attrs')
-                if not isinstance(attrs, dict) or '3D Model' not in attrs:
-                    continue
-                code = _needs_sync(attrs, force=force)
-                if code and code in catalog and _apply_3d(attrs, catalog[code]):
-                    updated_instances += 1
+            n_inst, cset = _sync_doc_rows_3d(rows, dev_attrs_by_id, catalog, force=force)
+            updated_instances += n_inst
+            updated_codes.update(cset)
 
     return dict(
         scannedDevices=len(targets),
@@ -136,17 +215,12 @@ def sync_docs_3d(docs, eda, *, force=False, lookup=None):
     )
 
 
-def _rewrite_doc_file(path, catalog, force=False):
-    lines = path.read_text('utf-8-sig').splitlines()
-    out = []
-    current_type = None
-    file_changed = False
-    updated_devices = 0
-    updated_instances = 0
-    updated_codes = set()
-    for line in lines:
+def _parse_doc_blocks(lines):
+    """Parse raw .epcb2/.esch2 lines into per-DOCHEAD blocks preserving line indices."""
+    blocks = []
+    cur = None
+    for idx, line in enumerate(lines):
         if not line.strip() or '||' not in line:
-            out.append(line)
             continue
         h_raw, v_raw = line.split('||', 1)
         head = json.loads(h_raw)
@@ -154,28 +228,51 @@ def _rewrite_doc_file(path, catalog, force=False):
         suffix = '|' if v_raw.endswith('|') else ''
         body = json.loads((v_raw[:-1] if suffix else v_raw) or 'null')
         if kind == 'DOCHEAD' and isinstance(body, dict):
-            current_type = body.get('docType')
-        elif current_type == 'DEVICE' and kind == 'META' and isinstance(body, dict):
-            attrs = body.get('attributes')
-            if isinstance(attrs, dict):
-                code = _needs_sync(attrs, force=force)
-                if code and code in catalog and _apply_3d(attrs, catalog[code]):
-                    updated_devices += 1
-                    updated_codes.add(code)
+            cur = (body.get('docType'), body.get('uuid'), [])
+            blocks.append(cur)
+        if cur is not None:
+            cur[2].append((idx, h_raw, suffix, head, body))
+    return blocks
+
+
+def _rewrite_doc_file(path, catalog, force=False):
+    lines = path.read_text('utf-8-sig').splitlines()
+    blocks = _parse_doc_blocks(lines)
+    dev_attrs_by_id = {}
+    file_changed = False
+    updated_devices = 0
+    updated_instances = 0
+    updated_codes = set()
+    for doc_type, doc_id, entries in blocks:
+        if doc_type != 'DEVICE':
+            continue
+        for idx, h_raw, suffix, head, body in entries:
+            if head.get('type') == 'META' and isinstance(body, dict):
+                attrs = body.get('attributes')
+                if isinstance(attrs, dict):
+                    dev_attrs_by_id[doc_id] = attrs
+                    code = _needs_sync(attrs, force=force)
+                    if code and code in catalog and _apply_3d(attrs, catalog[code]):
+                        updated_devices += 1
+                        updated_codes.add(code)
+                        file_changed = True
+                        lines[idx] = f'{h_raw}||{compact(body)}{suffix}'
+    for doc_type, _, entries in blocks:
+        if doc_type not in ('PCB', 'SCH_PAGE'):
+            continue
+        rows = [(head, body) for _, _, _, head, body in entries]
+        snapshots = {idx: compact(body) for idx, _, _, _, body in entries}
+        n_inst, cset = _sync_doc_rows_3d(rows, dev_attrs_by_id, catalog, force=force)
+        if n_inst:
+            updated_instances += n_inst
+            updated_codes.update(cset)
+            for idx, h_raw, suffix, _, body in entries:
+                encoded = compact(body)
+                if encoded != snapshots[idx]:
                     file_changed = True
-                    line = f'{h_raw}||{compact(body)}{suffix}'
-        elif current_type in ('PCB', 'SCH_PAGE') and kind == 'COMPONENT' and isinstance(body, dict):
-            attrs = body.get('attrs')
-            if isinstance(attrs, dict) and '3D Model' in attrs:
-                code = _needs_sync(attrs, force=force)
-                if code and code in catalog and _apply_3d(attrs, catalog[code]):
-                    updated_instances += 1
-                    updated_codes.add(code)
-                    file_changed = True
-                    line = f'{h_raw}||{compact(body)}{suffix}'
-        out.append(line)
+                    lines[idx] = f'{h_raw}||{encoded}{suffix}'
     if file_changed:
-        path.write_text('\n'.join(out) + '\n', encoding='utf-8')
+        path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
     return file_changed, updated_devices, updated_instances, updated_codes
 
 
@@ -189,27 +286,28 @@ def sync_project_3d(project_path, eda, *, force=False, lookup=None):
     if not files:
         raise ValueError(f'工程目录缺少 .epcb2 / .esch2 文件：{root}')
 
-    # Pass 1: collect all unique LCSC codes that need 3D refresh.
+    # Pass 1: collect all unique LCSC codes that need 3D refresh (DEVICE META + COMPONENT/ATTR).
     codes = set()
     scanned = 0
     for file in files:
-        current_type = None
-        for line in file.read_text('utf-8-sig').splitlines():
-            if not line.strip() or '||' not in line:
+        blocks = _parse_doc_blocks(file.read_text('utf-8-sig').splitlines())
+        dev_attrs_by_id = {}
+        for doc_type, doc_id, entries in blocks:
+            if doc_type != 'DEVICE':
                 continue
-            h_raw, v_raw = line.split('||', 1)
-            head = json.loads(h_raw)
-            kind = head.get('type')
-            body = json.loads(v_raw.removesuffix('|') or 'null')
-            if kind == 'DOCHEAD' and isinstance(body, dict):
-                current_type = body.get('docType')
-            elif current_type == 'DEVICE' and kind == 'META' and isinstance(body, dict):
-                attrs = body.get('attributes')
-                if isinstance(attrs, dict):
-                    code = _needs_sync(attrs, force=force)
-                    if code:
-                        codes.add(code)
-                        scanned += 1
+            for _, _, _, head, body in entries:
+                if head.get('type') == 'META' and isinstance(body, dict):
+                    attrs = body.get('attributes')
+                    if isinstance(attrs, dict):
+                        dev_attrs_by_id[doc_id] = attrs
+                        code = _needs_sync(attrs, force=force)
+                        if code:
+                            codes.add(code)
+                            scanned += 1
+        for doc_type, _, entries in blocks:
+            if doc_type in ('PCB', 'SCH_PAGE'):
+                rows = [(head, body) for _, _, _, head, body in entries]
+                codes.update(_collect_doc_codes(rows, dev_attrs_by_id, force=force))
 
     catalog = (lookup or query_3d_models)(sorted(codes), eda) if codes else {}
     updated_files, updated_devices, updated_instances = [], 0, 0
