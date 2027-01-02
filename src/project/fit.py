@@ -6,7 +6,8 @@ from pathlib import Path
 import re
 from zipfile import BadZipFile
 
-from src.project.geometry import place_point, placement_sides, is_through_hole, finite, replacement_info, project_geometry, rotate, transform
+from src.project.geometry import (collect_geometry_warnings, place_point, placement_sides, is_through_hole,
+                                  finite, replacement_info, project_geometry, rotate, transform)
 from src.project.inspect import board_source, power
 from src.project.outline import contains, effective
 from src.project.optimize import hpwl as _hpwl, improve, pin_offsets
@@ -694,11 +695,18 @@ def source_compact(parts, c, sides=None):
         is_side = r in side_conns
         dep_cnt = 0
         dep_need = 0.0
+        dep_pins = ()
         if not is_side:
-            deps = [other for rule, other, *_ in related(r, rules) if other not in poses and (rule.get('sameSide') or sides.get(other) == sides[r])]
-            if deps:
-                dep_cnt = len(deps)
+            dep_rules = [rule for rule, other, *_ in related(r, rules)
+                         if other not in poses and (rule.get('sameSide') or sides.get(other) == sides[r])]
+            if dep_rules:
+                dep_cnt = len(dep_rules)
                 dep_need = min(2.6, 1.0 + 2.0 * gap)
+                dep_pins = tuple(dict.fromkeys(
+                    (rule.get('targetPin') if rule.get('target') == r else rule.get('pin'))
+                    for rule in dep_rules
+                    if (rule.get('targetPin') if rule.get('target') == r else rule.get('pin'))
+                ))
         def attempt(side):
             occupied,corridors,visible = obstacles.for_part(r,side)
             best = None
@@ -722,6 +730,11 @@ def source_compact(parts, c, sides=None):
                 ct_y = min(max(ty, y0), y1)
                 xe = [ct_x] + [v for q in occupied for v in (q[2] + gap - l, q[0] - gap - u)]
                 ye = [ct_y] + [v for q in occupied for v in (q[3] + gap - t, q[1] - gap - b)]
+                if dep_cnt > 0:
+                    xe.extend([edge + dep_need - l, width - edge - dep_need - u]
+                              + [v for q in occupied for v in (q[2] + dep_need - l, q[0] - dep_need - u)])
+                    ye.extend([edge + dep_need - t, height - edge - dep_need - b]
+                              + [v for q in occupied for v in (q[3] + dep_need - t, q[1] - dep_need - b)])
                 if is_side:
                     vec = side_entry_vector(r, parts[r], side)
                     rx, ry = rotate(vec, a)
@@ -775,7 +788,8 @@ def source_compact(parts, c, sides=None):
                         if active and any(distance(rule, (x, y), pt) > rule['maxDistanceMm'] + EPS for rule, pt in centers):
                             continue
                         if dep_cnt > 0:
-                            # Measure clear room on each of the 4 sides against both board edges and occupied obstacles.
+                            # Measure clear room on each of the 4 sides against both board edges and occupied obstacles,
+                            # plus direct exit room in front of each dependent satellite target pin.
                             rl, rt, ru, rb = rect
                             clear_l = min([rl - edge] + [rl - q[2] for q in occupied if q[2] <= rl + EPS and q[3] > rt - dep_need and q[1] < rb + dep_need])
                             clear_r = min([width - edge - ru] + [q[0] - ru for q in occupied if q[0] >= ru - EPS and q[3] > rt - dep_need and q[1] < rb + dep_need])
@@ -783,8 +797,24 @@ def source_compact(parts, c, sides=None):
                             clear_b = min([height - edge - rb] + [q[1] - rb for q in occupied if q[1] >= rb - EPS and q[2] > rl - dep_need and q[0] < ru + dep_need])
                             open_sides = sum(m >= dep_need for m in (clear_l, clear_r, clear_t, clear_b))
                             need_sides = min(2, dep_cnt)
+                            sat_pen = 0.0
                             if open_sides < need_sides:
-                                sat_pen = (need_sides - open_sides) * 8.0 + sum(max(0.0, dep_need - m) for m in sorted((clear_l, clear_r, clear_t, clear_b), reverse=True)[:need_sides]) * 2.0
+                                sat_pen += (need_sides - open_sides) * 8.0 + sum(max(0.0, dep_need - m) for m in sorted((clear_l, clear_r, clear_t, clear_b), reverse=True)[:need_sides]) * 2.0
+                            for r_pin in dep_pins:
+                                px, py = datum(parts, r, r_pin, (x, y, a), side)
+                                _, face = min(((px - rl, 'L'), (ru - px, 'R'), (py - rt, 'T'), (rb - py, 'B')),
+                                              key=lambda item: item[0])
+                                if face == 'B':
+                                    cp = min([height - edge - rb] + [q[1] - rb for q in occupied if q[1] >= rb - EPS and q[2] > px - 1.8 and q[0] < px + 1.8])
+                                elif face == 'T':
+                                    cp = min([rt - edge] + [rt - q[3] for q in occupied if q[3] <= rt + EPS and q[2] > px - 1.8 and q[0] < px + 1.8])
+                                elif face == 'L':
+                                    cp = min([rl - edge] + [rl - q[2] for q in occupied if q[2] <= rl + EPS and q[3] > py - 1.8 and q[1] < py + 1.8])
+                                else:
+                                    cp = min([width - edge - ru] + [q[0] - ru for q in occupied if q[0] >= ru - EPS and q[3] > py - 1.8 and q[1] < py + 1.8])
+                                if cp < dep_need:
+                                    sat_pen += 4.5 + (dep_need - max(0.0, cp)) * 2.5
+                            if sat_pen > 0.0:
                                 key = (round(cost + sat_pen, 7), y, x)
                                 if best and key >= best[0]:
                                     continue
@@ -966,6 +996,9 @@ def fit_project(path, config, shrink=None, check_only=False, replacements=None, 
         target = 'mechanical'
         recorded['keepouts'] = raw.get('keepouts',[])
         warnings = ['按 mechanical 重建板框和安装孔，请复核原板的其他槽孔。']
+    for msg in collect_geometry_warnings(parts):
+        if msg not in warnings:
+            warnings.append(msg)
     if 'anchors' in c:
         # Save only absolute inputs under fixed. A reader recomputes relative
         # poses independently and validates the candidate against them.

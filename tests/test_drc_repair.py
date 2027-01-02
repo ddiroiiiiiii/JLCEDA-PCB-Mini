@@ -259,6 +259,34 @@ class RepairTests(unittest.TestCase):
         self.assertTrue(result['unresolved'])
         self.assertFalse(result['replaceLines'] or result['widenLines'])
 
+    def test_fine_pitch_fanout_stepped_widening_and_audit_convergence(self):
+        from src.project import wiring
+        # 55 mil +5V trace at 5 mil running alongside a full fine-pitch row of foreign GND pads at y=16 mil
+        # (foreign pad edges at y=11 mil -> with gap=6.5 mil, trace half <= 4.5 -> max safe width = 9 mil)
+        line = dict(id='fp1', startX=0.0, startY=0.0, endX=55.0, endY=0.0, layerId=2, width=5.0, netName='+5V')
+        pads = [
+            dict(id='p_pwr', net='+5V', layerId=2, x=0.0, y=0.0, width=10.0, height=10.0, angle=0),
+            dict(id='p_gnd1', net='GND', layerId=2, x=12.0, y=16.0, width=10.0, height=10.0, angle=0),
+            dict(id='p_gnd2', net='GND', layerId=2, x=28.0, y=16.0, width=10.0, height=10.0, angle=0),
+            dict(id='p_gnd3', net='GND', layerId=2, x=44.0, y=16.0, width=10.0, height=10.0, angle=0),
+        ]
+        profile = dict(adaptiveWidth=True, trackMinMil=5.0, defaultsMil=dict(spacing=6.0),
+                       widthBasis={'+5V': dict(widthMil=12.0, reason='power')}, pairs=[])
+        # Round 1: 5 mil can safely widen (to 9 mil), so audit flags widthViolation
+        wa1 = wiring.audit([line], profile, pads=pads, clearance_mil=6.0)
+        self.assertFalse(wa1['passed'])
+        actions = plan_repairs([], [line], [], pads, wire_audit=wa1, clearance_mil=6.0)
+        self.assertEqual(len(actions['widenLines']), 1)
+        new_w = actions['widenLines'][0]['newWidth']
+        self.assertGreater(new_w, 5.0)
+        self.assertLess(new_w, 12.0)
+        # Round 2: at maximized safe width (9 mil), +1 mil (10 mil) violates foreign pad clearance -> audit passes!
+        widened = dict(line, width=new_w)
+        wa2 = wiring.audit([widened], profile, pads=pads, clearance_mil=6.0)
+        self.assertTrue(wa2['passed'])
+        self.assertEqual(wa2['widthViolations'], [])
+        self.assertEqual(wa2['neckDownSegments'][0]['reason'], 'fine_pitch_pad_fanout_clearance_limit')
+
     def test_pair_width_fallback_and_blocked_route(self):
         exp = dict(param=dict(type='DifferentPairLengthError', width='75mil', shouldBe='<=10mil'),
                    errData=dict(net_P='B', net_N='A', value_P=50.883, value_N=29.296))

@@ -158,7 +158,33 @@ def bbox(docs,item):
     symbol = fields.get('Symbol') or (device.get('attributes') or {}).get('Symbol')
     parts = {h['id']:v['BBOX'] for h,v in docs.get(('SYMBOL',symbol),[])
              if h['type']=='PART' and v.get('BBOX')}
-    return parts.get(body.get('partId'),next(iter(parts.values()),[-20,-10,20,10]))
+    x1,y1,x2,y2 = parts.get(body.get('partId'),next(iter(parts.values()),[-20,-10,20,10]))
+    return min(x1,x2), min(y1,y2), max(x1,x2), max(y1,y2)
+
+
+_HIDDEN_ATTRS = {
+    'Symbol', 'Device', 'Footprint', 'Unique ID', 'Channel ID', 'Add into BOM',
+    'Convert to PCB', 'Reuse Block', 'Group ID', 'Datasheet', 'Supplier',
+    'Supplier Part', 'Manufacturer', 'Manufacturer Part', 'Supplier Footprint',
+    'LCSC Part Name', 'JLCPCB Part Class', 'Description', '3D Model',
+    '3D Model Title', '3D Model Transform',
+}
+
+
+def _is_visible_sch_attr(attr):
+    key = attr.get('key')
+    return (key not in _HIDDEN_ATTRS and attr.get('x') is not None and attr.get('y') is not None
+            and attr.get('showValue') is not False
+            and (key in (REF, 'Name', 'Value') or attr.get('showValue') is True
+                 or attr.get('showKey') is True))
+
+
+def _display_text(attr, fields, dev_attrs):
+    value = attr.get('value')
+    for key, fallback in (('Value', 'Val'), ('Manufacturer Part', 'MPN')):
+        if value == '={' + key + '}':
+            return str(fields.get(key) or dev_attrs.get(key) or fallback)
+    return str(value or '')
 
 
 def arrange(groups,boxes,paper='auto',multi_sheet: bool = False):
@@ -571,27 +597,32 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replaceme
         sync(chosen[ref],ref,ident)
     boxes = {r:bbox(docs,item) for r,item in chosen.items()}
     bodies,vertical = {},{}
+    pins, devices = {}, {}
     for r,(_,body,_,fields) in chosen.items():
         if body.get('yAxisDirection')!='up':
             l,b,u,t = boxes[r]
             boxes[r] = (l,-t,u,-b)
         bodies[r] = boxes[r]
         vertical[r] = set()
+        pins[r] = []
         device = meta(docs.get(('DEVICE',fields.get('Device')),[]))
         symbol = fields.get('Symbol') or (device.get('attributes') or {}).get('Symbol')
+        devices[r] = device.get('attributes') or {}
         for head,pin in docs.get(('SYMBOL',symbol),[]):
             if head['type']!='PIN' or pin.get('partId')!=body.get('partId'):
                 continue
             py = pin['y'] if pin.get('yAxisDirection')=='up' else -pin['y']
             l,b,u,t = boxes[r]
             boxes[r] = (min(l,pin['x']),min(b,py),max(u,pin['x']),max(t,py))
-            vertical[r].add(pin.get('rotation',0)%360)
+            angle = pin.get('rotation',0)%360
+            vertical[r].add(angle)
+            pins[r].append((pin['x'], py, angle))
     # Leave room for text beyond vertical stubs and for stacked attributes.
     reserved = {}
     for r,(l,b,u,t) in boxes.items():
-        visible = [v['key'] for _,v in chosen[r][2] if v.get('x') is not None and v.get('y') is not None]
+        visible = [v['key'] for _,v in chosen[r][2] if _is_visible_sch_attr(v)]
         count = sum(k!=REF for k in visible)
-        lower = max(0,10*count+(20 if 90 in vertical[r] else 0)-20)
+        lower = max(0,14*count+(20 if 90 in vertical[r] else 0)-20)
         upper = 10 if 270 in vertical[r] and REF in visible else 0
         reserved[r] = (l,b-lower,u,t+upper)
     draw = arrange(groups,reserved,paper,multi_sheet)
@@ -606,14 +637,112 @@ def prune(docs,groups,pcb,pages,paper='auto',multi_sheet: bool = False,replaceme
     for plan in draw.get('pages',[draw]):
         plan['sheetSpec'] = draw['sheetSpec']
         parts = {r:item for r,item in chosen.items() if r in plan['positions']}
-        output.append(_emit_page(sch,plan,frame,parts,pcb,bodies,boxes,vertical))
+        output.append(_emit_page(sch,plan,frame,parts,pcb,bodies,boxes,vertical,pins,devices))
         for ref in parts.keys() & (replacements or {}).keys():
             sync(parts[ref],ref,parts[ref][3][ID],pcb[ref][3]['Channel ID'])
     draw['spec']['modules'] = [m for plan in draw.get('pages',[draw]) for m in plan['spec']['modules']]
     return sch,output[0] if len(output)==1 else output,draw
 
 
-def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
+def _text_obstacles(draw, bodies, pins):
+    hard, soft, bounds = [], [], {}
+    for module in draw['spec']['modules']:
+        x,y,w,h = module['box']
+        r,t = x+w,y+h
+        soft.extend([(x,t-42,r,t), (x,y,r,y+2), (x,y,x+2,t), (r-2,y,r,t), (x,t-2,r,t)])
+        for ref in module['parts']:
+            bounds[ref] = (x+2,y+2,r-2,t-42)
+    for ref,(x,y) in draw['positions'].items():
+        l,b,r,t = bodies[ref]
+        hard.append((x+l-1.5,y+b-1.5,x+r+1.5,y+t+1.5))
+        for px,py,angle in pins.get(ref, ()):
+            # Same outward direction as _label_page.
+            dx,dy = ((-1,0),(0,-1),(1,0),(0,1))[int(angle//90)]
+            ax,ay = x+px,y+py
+            ex,ey = ax+26*dx,ay+26*dy
+            soft.append((min(ax,ex)-6,min(ay,ey)-5,max(ax,ex)+6,max(ay,ey)+5))
+    return hard, soft, bounds
+
+
+def _text_anchors(cx, cy, left, right, above, below, designator):
+    def centered(dx, dy):
+        pair = [(cx+dx,above+dy,'CENTER_BOTTOM'), (cx+dx,below-dy,'CENTER_TOP')]
+        return pair if designator else reversed(pair)
+
+    def sides(dy):
+        yield right+5,cy+dy,'LEFT_CENTER'
+        yield left-5,cy+dy,'RIGHT_CENTER'
+
+    yield from centered(0,0)
+    yield from sides(0)
+    for dy in (12,24,36):
+        yield from centered(0,dy)
+    for dx in (15,-15,30,-30):
+        for dy in (0,12,24,36):
+            yield from centered(dx,dy)
+    for dy in (12,-12,24,-24,36,-36):
+        yield from sides(dy)
+
+
+def _module_gaps(bounds, obstacles, w, h, cx, cy):
+    """Try nearby free rows inside the module after exhausting the local rings."""
+    left,bottom,right,top = bounds
+    rows = {bottom,top-h}
+    nearby = []
+    for l,b,r,t in obstacles:
+        if l < right and r > left and b < top and t > bottom:
+            rows.update((b-h,t))
+            nearby.append((l,b,r,t))
+    for y in sorted(rows, key=lambda v:(abs(v+h/2-cy),v)):
+        if y < bottom or y+h > top:
+            continue
+        spans = sorted((l,r) for l,b,r,t in nearby if b < y+h and t > y)
+        start = left
+        for end,next_start in spans + [(right,right)]:
+            if end-start >= w:
+                yield min(max(cx,start+w/2),end-w/2),y+1,'CENTER_BOTTOM'
+            start = max(start,next_start)
+
+
+def _place_text(anchors, display, bounds, bodies, corridors, placed):
+    # Two units of total padding on each axis.
+    w,h = max(16.0,len(display)*6.5),10.5
+    def overlap(rect):
+        return max(0,min(r,rect[2])-max(l,rect[0])) * max(0,min(t,rect[3])-max(b,rect[1]))
+
+    def candidates():
+        first = next(anchors)
+        yield first
+        yield from anchors
+        yield from _module_gaps(bounds,bodies+placed+corridors,w+2,h+2,*first[:2])
+        yield from _module_gaps(bounds,bodies+placed,w+2,h+2,*first[:2])
+
+    best = None
+    for ax,ay,align in candidates():
+        x = ax if align=='LEFT_CENTER' else ax-w if align=='RIGHT_CENTER' else ax-w/2
+        y = ay if align=='CENTER_BOTTOM' else ay-h if align=='CENTER_TOP' else ay-h/2
+        box = l,b,r,t = x-1,y-1,x+w+1,y+h+1
+        if any(l < qr and r > ql and b < qt and t > qb
+               for group in (bodies,placed) for ql,qb,qr,qt in group):
+            continue
+        outside = (r-l)*(t-b)-overlap(bounds)
+        penalty = (max(0,outside), sum(map(overlap,corridors)))
+        if best is None or penalty < best[0]:
+            best = penalty,ax,ay,align,box
+            if max(penalty) < 1e-7:
+                break
+    if best is None:
+        # Dense stacks can exhaust every ring. Grow above the occupied column.
+        ax = (bounds[0]+bounds[2])/2
+        l,r = ax-w/2-1,ax+w/2+1
+        ay = max(q[3] for q in bodies+placed+corridors if q[0]<r and q[2]>l)+1
+        best = 0,ax,ay,'CENTER_BOTTOM',(l,ay-1,r,ay+h+1)
+    _,ax,ay,align,box = best
+    placed.append(box)
+    return ax,ay,align
+
+
+def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical,pins=None,devices=None):
     modules = draw['spec']['modules']
     def top(m):
         x,y,w,h = m['box']
@@ -665,6 +794,8 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
         page.append((dict(type='TEXT',id=uid()),dict(x=x+12,y=y+h-34,rotation=0,
                     value=module['title'],fontSize=MODULE_TITLE_SIZE,fontWeight=True,align='LEFT_BOTTOM',
                     color=MODULE_TITLE_COLOR,fillColor=MODULE_TITLE_COLOR,yAxisDirection='up')))
+    hard,soft,bounds = _text_obstacles(draw, bodies, pins or {})
+    placed_text_boxes = []
     for idx,(ref,(h,v,attrs,fields)) in enumerate(chosen.items(),2 if frame else 1):
         channel = f'${number}I{idx}'
         sync(pcb[ref],ref,fields[ID],channel)
@@ -676,16 +807,15 @@ def _emit_page(sch,draw,frame,chosen,pcb,bodies,boxes,vertical):
         cx = round(x+(bl+br)/2,3)
         above = boxes[ref][3]+23 if 270 in vertical[ref] else bt+3
         below = boxes[ref][1]-23 if 90 in vertical[ref] else bb-3
-        for head,a in attrs:
-            if a.get('x') is not None and a.get('y') is not None:
-                designator = a['key']==REF
-                direction = a.get('yAxisDirection',v.get('yAxisDirection'))
-                ay = y+(above if designator else below)
-                a.update(x=cx,y=ay if direction=='up' else -ay,rotation=0,
-                         align='CENTER_BOTTOM' if designator else 'CENTER_TOP')
-                if not designator:
-                    below -= 10
-            page.append((head,a))
+        cy = round(y+(bb+bt)/2,3)
+        visible = [a for _,a in attrs if _is_visible_sch_attr(a)]
+        for a in sorted(visible, key=lambda a: a['key'] != REF):
+            display = _display_text(a, fields, (devices or {}).get(ref, {}))
+            anchors = _text_anchors(cx,cy,x+bl,x+br,y+above,y+below,a['key']==REF)
+            ax,ay,align = _place_text(anchors,display,bounds[ref],hard,soft,placed_text_boxes)
+            direction = a.get('yAxisDirection',v.get('yAxisDirection'))
+            a.update(x=ax,y=ay if direction=='up' else -ay,rotation=0,align=align)
+        page.extend(attrs)
     return page
 
 
@@ -711,8 +841,9 @@ def _same_terminals(docs,item,replacement):
 
 STRUCTURAL_PCB_ATTRS = frozenset({
     'Designator', 'Unique ID', 'Channel ID', 'Group ID', 'Reuse Block',
-    'Footprint', 'Device', 'Symbol', 'Name', 'Add into BOM', 'Convert to PCB',
-    'PCB Layer', '3D Model', '3D Model Title', '3D Model Transform',
+    'Footprint', 'FootprintName', 'Device', 'DeviceName', 'Symbol', 'Name',
+    'Description', 'Add into BOM', 'Convert to PCB', 'PCB Layer',
+    '3D Model', '3D Model Title', '3D Model Transform',
 })
 
 
@@ -730,9 +861,16 @@ def _align_pcb_attrs(docs, rows, pcb, pages):
         if not sch_item:
             continue
         dev_attrs = meta(docs.get(('DEVICE', sch_item[3].get('Device')), [])).get('attributes') or {}
-        sch_keys = set(dev_attrs) | set(sch_item[3])
+        sym_uuid = sch_item[3].get('Symbol') or dev_attrs.get('Symbol')
+        sym_keys = {v.get('key') for h, v in docs.get(('SYMBOL', sym_uuid), [])
+                    if h.get('type') == 'ATTR' and v.get('key')}
+        sch_keys = set(dev_attrs) | set(sch_item[3]) | sym_keys
         body_attrs = part[1].get('attrs')
         if isinstance(body_attrs, dict):
+            for key in ('Group ID', 'Reuse Block'):
+                if key in body_attrs and body_attrs[key] != (sch_item[3].get(key) or ''):
+                    body_attrs[key] = sch_item[3].get(key) or ''
+                    part[3][key] = body_attrs[key]
             for key in list(body_attrs):
                 if key not in STRUCTURAL_PCB_ATTRS and key not in sch_keys:
                     del body_attrs[key]
@@ -797,13 +935,15 @@ def prepare(docs,src,rows,info,external,plan,libraries,paper='auto',redraw=False
                      for page,items in pages if meta(page).get('schematic')==selected
                      for item in items if (ref:=item[3].get(REF)) in replacements)
     if redraw or (not external and len(pcb)<info['componentCount']):
-        groups = [g for g in info['modules'] if not g['id'].startswith('other')]
-        rest = [r for g in info['modules'] if g['id'].startswith('other') for r in g['refs']]
+        groups = [dict(g,refs=[r for r in g['refs'] if r in pcb])
+                  for g in info['modules'] if not g['id'].startswith('other')]
+        groups = [g for g in groups if g['refs']]
+        rest = [r for g in info['modules'] if g['id'].startswith('other')
+                for r in g['refs'] if r in pcb]
         if rest:
             from src.project.inspect import power
             parts = {p['ref']:p for p in info['components'] if p['ref'] in pcb}
             by_net = defaultdict(set)
-            groups = [dict(g,refs=list(g['refs'])) for g in groups]
             for i,group in enumerate(groups):
                 for r in group['refs']:
                     if r in parts:
@@ -1121,6 +1261,22 @@ return {saved:await eda.sch_Document.save(),expectedNcYs,wirePitches};
 """
 
 
+def _nets_match(actual, pins):
+    if actual.keys() != pins.keys():
+        return False
+    for ref, expected in pins.items():
+        got = actual[ref]
+        if not got.keys() <= expected.keys():
+            return False
+        for pin, net in expected.items():
+            if pin in got:
+                if got[pin] != net:
+                    return False
+            elif net:
+                return False
+    return True
+
+
 def verify(client,project,sch,pins,activate):
     actual = {}
     passed,count = True,0
@@ -1168,8 +1324,8 @@ def verify(client,project,sch,pins,activate):
             passed &= client.run('return await eda.sch_Drc.check(true,false,false)') is True
             count += len(client.run('return await eda.sch_Drc.check(true,false,true)'))
         client.close()
-        if actual == pins:
+        if _nets_match(actual, pins):
             break
-    if actual!=pins:
+    if not _nets_match(actual, pins):
         raise ValueError('原理图回读网表与 PCB 不一致')
     return dict(schematicWired=True,schDrcPassed=passed and not count,schFindingsCount=count)

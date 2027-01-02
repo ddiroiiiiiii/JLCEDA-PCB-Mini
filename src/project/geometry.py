@@ -61,19 +61,72 @@ def transform(rect, x, y, angle, side='T'):
 
 
 def vertices(path):
+    from src.project.outline import parse_path, TOL
     if not path:
         return []
     if isinstance(path[0],list):
         return [v for segment in path for v in vertices(segment)]
+    if path[0]=='CIRCLE':
+        if len(path)<4:
+            raise ValueError('圆外形路径不完整')
+        _,cx,cy,radius = path[:4]
+        r = finite(radius,'圆半径')*MM
+        if r<=0:
+            raise ValueError('圆外形半径无效')
+        x,y = finite(cx,'x')*MM,-finite(cy,'y')*MM
+        return [(x-r,y-r),(x+r,y+r)]
     if path[0]=='R':
         x,y,w,h = path[1:5]
-        if any(path[5:]):
-            raise ValueError('暂不支持旋转或圆角矩形封装')
+        extra = path[5:]
+        if extra:
+            if not (len(extra)>=2 and extra[0]==0 and isinstance(extra[1],(int,float)) and extra[1]>=0):
+                if any(extra):
+                    raise ValueError('暂不支持旋转或圆角矩形封装')
         return [(x*MM,-y*MM),((x+w)*MM,(-y+abs(h))*MM)]
+    if any(t in ('ARC','A') for t in path):
+        pts,curved = parse_path(path)
+        margin = TOL if curved else 0
+        out = []
+        for px,py in pts:
+            x,y = finite(px,'x')*MM,-finite(py,'y')*MM
+            out.extend([(x-margin,y-margin),(x+margin,y+margin)] if margin else [(x,y)])
+        return out
     nums = [v for v in path if v!='L']
     if len(nums)%2 or not all(type(n) in (float,int) for n in nums):
         raise ValueError('暂不支持曲线封装外形，请提供矩形包络')
     return [(x*MM,-y*MM) for x,y in zip(nums[::2],nums[1::2])]
+
+
+def _primitive_points(kind, v, *, include_width=False):
+    from src.project.outline import parse_path, TOL
+    width_margin = ((v.get('width') or 0)*MM/2) if include_width else 0
+    raw = v.get('path')
+    if raw:
+        paths = raw if isinstance(raw[0], list) else [raw]
+    elif kind in ('LINE','ARC') and all(k in v for k in ('startX','startY','endX','endY')):
+        seg = [v['startX'],v['startY']]
+        if kind=='ARC':
+            seg += ['ARC',v['angle']]
+        seg += [v['endX'],v['endY']]
+        paths = [seg]
+    else:
+        return []
+    out = []
+    for path in paths:
+        if path[0]=='CIRCLE':
+            _,cx,cy,radius = path[:4]
+            m = width_margin + finite(radius,'圆半径')*MM
+            x,y = finite(cx,'x')*MM,-finite(cy,'y')*MM
+            out.extend([(x-m,y-m),(x+m,y+m)])
+        elif path[0]=='R' and not include_width:
+            out.extend(vertices(path))
+        else:
+            pts,curved = parse_path(path)
+            m = width_margin + (TOL if curved else 0)
+            for px,py in pts:
+                x,y = finite(px,'x')*MM,-finite(py,'y')*MM
+                out.extend([(x-m,y-m),(x+m,y+m)] if m else [(x,y)])
+    return out
 
 
 # Native slot clearances in mm, measured from the feature boundary.
@@ -85,10 +138,19 @@ SLOT_DRILL = .176
 def mechanical_paths(kind, v):
     from src.project.outline import parse_path, TOL
     if kind == 'HOLE':
-        radius = v.get('radius')
-        if radius is None:
-            radius = v['diameter']/2
-        paths = [['CIRCLE', v.get('centerX', v.get('x')), v.get('centerY', v.get('y')), radius]]
+        if v.get('path'):
+            path = v['path']
+            paths = path if isinstance(path[0], list) else [path]
+        else:
+            radius = v.get('radius')
+            if radius is None:
+                dia = v.get('diameter', v.get('holeDiameter'))
+                if dia is None and isinstance(v.get('hole'), dict):
+                    dia = v['hole'].get('width') or v['hole'].get('diameter')
+                if dia is None:
+                    raise ValueError('机械孔缺少直径')
+                radius = dia/2
+            paths = [['CIRCLE', v.get('centerX', v.get('x')), v.get('centerY', v.get('y')), radius]]
     else:
         path = v['path']
         paths = path if isinstance(path[0], list) else [path]
@@ -114,8 +176,56 @@ def placed_slots(geometry, pose, side='T'):
         yield shape, margin
 
 
-def footprint(rows):
+def _pad_shape_box(shape, v, x, y, angle):
     from src.project.outline import parse_path, TOL
+    if not isinstance(shape, dict):
+        raise ValueError('不支持的焊盘形状')
+    pad_type = shape.get('padType')
+    if pad_type=='POLYGON':
+        raw_path = shape.get('path')
+        if not raw_path:
+            raise ValueError('不支持的焊盘形状')
+        poly_pts = []
+        margin = 0
+        for path in raw_path if isinstance(raw_path[0],list) else [raw_path]:
+            pts,curved = parse_path(path)
+            if curved:
+                margin = max(margin,TOL)
+            poly_pts.extend((finite(px,'x')*MM,-finite(py,'y')*MM) for px,py in pts)
+        if not poly_pts:
+            raise ValueError('不支持的焊盘形状')
+        if angle:
+            cx0,cy0 = v['centerX']*MM,-v['centerY']*MM
+            poly_pts = [(cx0+dx,cy0+dy) for dx,dy in (rotate((px-cx0,py-cy0),angle) for px,py in poly_pts)]
+        l,t,r,b = bounds(poly_pts)
+        box = (round(l-margin,7),round(t-margin,7),round(r+margin,7),round(b+margin,7))
+        w,h = round(box[2]-box[0],7),round(box[3]-box[1],7)
+        if min(w,h)<=0:
+            raise ValueError('不支持的焊盘形状')
+        return box, w, h, pad_type
+    if pad_type in ('ROUND','CIRCLE'):
+        dia = shape.get('diameter', shape.get('width'))
+        w = (shape.get('width') if shape.get('width') is not None else dia)*MM
+        h = (shape.get('height') if shape.get('height') is not None else dia)*MM
+        norm_type = 'ELLIPSE'
+    else:
+        if pad_type not in ('RECT','OVAL','ELLIPSE') or 'width' not in shape or 'height' not in shape:
+            raise ValueError('不支持的焊盘形状')
+        w,h = shape['width']*MM,shape['height']*MM
+        norm_type = pad_type
+    if min(w,h)<=0:
+        raise ValueError('不支持的焊盘形状')
+    return transform((-w/2,-h/2,w/2,h/2),x,y,angle), w, h, norm_type
+
+
+def _has_area(pts):
+    if not pts:
+        return False
+    b = bounds(pts)
+    return b[2] > b[0] and b[3] > b[1]
+
+
+def footprint(rows):
     body, pads, ink = [], [], []
     slots = []
     ink_boxes = []
@@ -123,71 +233,72 @@ def footprint(rows):
     for kind, _, v in rows:
         if kind=='HOLE' or (kind=='FILL' and v.get('layerId')==12):
             slots.extend(mechanical_paths(kind,v))
-        if kind in ('POLY','FILL') and v.get('layerId')==48:
-            body.extend(vertices(v.get('path')))
+        if v.get('layerId')==48 and kind in ('POLY','FILL','LINE','ARC'):
+            body.extend(_primitive_points(kind,v,include_width=False))
         if v.get('layerId') in (3,4) and kind in ('POLY','FILL','LINE','ARC'):
             try:
-                paths = v['path']
-                for path in paths if isinstance(paths[0],list) else [paths]:
-                    margin = (v.get('width') or 0)*MM/2
-                    if path[0]=='CIRCLE':
-                        _,cx,cy,radius = path
-                        points = [(cx,cy)]
-                        margin += radius*MM
-                    else:
-                        points,curved = parse_path(path)
-                        if curved:
-                            margin += TOL
-                    start = len(ink)
-                    for x,y in points:
-                        ink.extend([(x*MM-margin,-y*MM-margin),(x*MM+margin,-y*MM+margin)])
-                    ink_boxes.append(bounds(ink[start:]))
+                pts = _primitive_points(kind,v,include_width=True)
+                if pts:
+                    ink.extend(pts)
+                    ink_boxes.append(bounds(pts))
             except (KeyError,ValueError,IndexError,TypeError):
                 unknown = True
         if kind!='PAD':
             continue
-        shape = v['defaultPad']
-        pad_type = shape.get('padType')
-        if v.get('specialPad'):
-            raise ValueError('不支持的焊盘形状')
+        shape = v.get('defaultPad')
         x = (v['centerX']+v.get('padOffsetX',0))*MM
         y = -(v['centerY']+v.get('padOffsetY',0))*MM
         angle = v.get('padAngle',0)
-        if pad_type=='POLYGON':
-            raw_path = shape.get('path')
-            if not raw_path:
+        box, w, h, pad_type = _pad_shape_box(shape, v, x, y, angle)
+        special = v.get('specialPad')
+        if special:
+            if not isinstance(special, list):
                 raise ValueError('不支持的焊盘形状')
-            poly_pts = []
-            margin = 0
-            for path in raw_path if isinstance(raw_path[0],list) else [raw_path]:
-                pts,curved = parse_path(path)
-                if curved:
-                    margin = max(margin,TOL)
-                poly_pts.extend((finite(px,'x')*MM,-finite(py,'y')*MM) for px,py in pts)
-            if not poly_pts:
-                raise ValueError('不支持的焊盘形状')
-            if angle:
-                cx0,cy0 = v['centerX']*MM,-v['centerY']*MM
-                poly_pts = [(cx0+dx,cy0+dy) for dx,dy in (rotate((px-cx0,py-cy0),angle) for px,py in poly_pts)]
-            l,t,r,b = bounds(poly_pts)
-            box = (round(l-margin,7),round(t-margin,7),round(r+margin,7),round(b+margin,7))
-            w,h = round(box[2]-box[0],7),round(box[3]-box[1],7)
-            if min(w,h)<=0:
-                raise ValueError('不支持的焊盘形状')
-        else:
-            w,h = shape['width']*MM,shape['height']*MM
-            if min(w,h)<=0 or pad_type not in ('RECT','OVAL','ELLIPSE'):
-                raise ValueError('不支持的焊盘形状')
-            box = transform((-w/2,-h/2,w/2,h/2),x,y,angle)
+            boxes = [box]
+            for sp in special:
+                if not isinstance(sp, dict):
+                    raise ValueError('不支持的焊盘形状')
+                sp_shape = sp.get('pad') if isinstance(sp.get('pad'), dict) else sp
+                sp_box, _, _, _ = _pad_shape_box(sp_shape, v, x, y, angle)
+                boxes.append(sp_box)
+            box = bounds(pt for b in boxes for pt in (b[:2], b[2:]))
+            w, h = round(box[2]-box[0], 7), round(box[3]-box[1], 7)
         pads.append(dict(pin=str(v['num']),center=[x,y],box=box,layer=v.get('layerId'),
                          width=w,height=h,angle=angle,shape=pad_type,
                          plated=v.get('plated',False),drill=(v.get('hole') or {}).get('width',0)*MM))
-    if not body or not pads:
-        raise ValueError('缺少 48 层外形或焊盘')
-    outline = bounds(body)
+    slot_pts = [(px+dx, py+dy) for pts, margin in slots for px, py in pts
+                for dx, dy in ((-margin, -margin), (margin, margin))]
+    fallback = None
+    mechanical_only = False
+    if pads:
+        padbox = bounds(pt for p in pads for pt in (p['box'][:2],p['box'][2:]))
+        if _has_area(body):
+            outline = bounds(body)
+        elif _has_area(ink):
+            outline = bounds([padbox[:2], padbox[2:], *slot_pts, *ink])
+            fallback = 'silkscreen'
+        else:
+            pts = [padbox[:2], padbox[2:], *slot_pts]
+            outline = bounds(pts)
+            fallback = 'pads+slots' if slot_pts else 'pads'
+    else:
+        if _has_area(body):
+            outline = bounds(body)
+            fallback = 'body'
+        elif _has_area(slot_pts):
+            outline = bounds(slot_pts)
+            fallback = 'hole'
+        elif _has_area(ink):
+            outline = bounds(ink)
+            fallback = 'silkscreen'
+        elif body or slots or ink:
+            raise ValueError('器件外形无面积')
+        else:
+            raise ValueError('缺少 48 层外形或焊盘')
+        padbox = bounds(slot_pts) if _has_area(slot_pts) else outline
+        mechanical_only = True
     if outline[2]<=outline[0] or outline[3]<=outline[1]:
         raise ValueError('器件外形无面积')
-    padbox = bounds(pt for p in pads for pt in (p['box'][:2],p['box'][2:]))
     box = bounds([outline[:2],outline[2:],padbox[:2],padbox[2:]])
     result = dict(body=outline,padBox=padbox,box=box,pads=pads)
     if slots:
@@ -197,7 +308,21 @@ def footprint(rows):
         result['assemblyBox'] = bounds([box[:2],box[2:],*ink])
     if unknown:
         result['unknownSilk'] = True
+    if fallback:
+        result['fallbackOutline'] = fallback
+    if mechanical_only:
+        result['mechanicalOnly'] = True
     return result
+
+
+def collect_geometry_warnings(parts):
+    """Return deduplicated dirty-data fallback warnings collected from parts."""
+    out = []
+    for ref in sorted(parts):
+        for msg in parts[ref].get('geometryWarnings', ()):
+            if msg not in out:
+                out.append(msg)
+    return out
 
 
 def replacement_info(parts):
@@ -229,9 +354,19 @@ def project_geometry(path, kept_refs=None, replacements=None, *, selection=None)
         if p['layer'] not in ('T','B') or p['posMm'] is None:
             raise ValueError(f'{ref} 需要有坐标的顶面或底面器件')
         try:
+            if ('FOOTPRINT', fp) not in docs:
+                raise ValueError(f'缺少封装文档 {fp or "(空)"}')
             if fp not in cache:
                 cache[fp] = footprint(docs['FOOTPRINT',fp])
-            p['geometry'] = cache[fp]
+            g = cache[fp]
+            p['geometry'] = g
+            if g.get('mechanicalOnly'):
+                fb = g.get('fallbackOutline')
+                via = {'body':'48层外形','hole':'机械孔','silkscreen':'丝印轮廓'}.get(fb, fb)
+                p['geometryWarnings'] = [f'{ref} 封装 {fp} 无电气焊盘，已按纯机械/标识器件（{via}）兼容']
+            elif g.get('fallbackOutline'):
+                via = '丝印与焊盘外包络' if g['fallbackOutline'] == 'silkscreen' else '焊盘外包络'
+                p['geometryWarnings'] = [f'{ref} 封装 {fp} 缺少 48 层外形，已按{via}兼容']
         except (KeyError,ValueError,TypeError) as exc:
             raise ValueError(f'{ref} 封装 {fp} 解析失败：{exc}') from exc
     if replacements is not None:

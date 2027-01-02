@@ -567,28 +567,67 @@ def plan_repairs(findings, lines, vias, pads, *, wire_audit=None, profile=None,
         if not ok:
             result['unresolved'].append(dict(name=name, ids=ids, reason='No verified repair'))
 
-    def widen(line, target):
-        gap = clearance_mil + .5
-        if safe(dict(line, width=target), gap):
+    def _try_widen_to(line, cand_width, gap, max_stub=48, step=4):
+        if safe(dict(line, width=cand_width), gap):
             snapshot.cache_clear()
             if line['id'] in replacements:
-                line['width'] = target
-                replacements[line['id']]['newSegments'][0]['width'] = target
+                line['width'] = cand_width
+                replacements[line['id']]['newSegments'][0]['width'] = cand_width
                 return True
-            result['widenLines'].append(dict(id=line['id'], oldWidth=line['width'], newWidth=target))
-            line['width'] = target
+            result['widenLines'].append(dict(id=line['id'], oldWidth=line['width'], newWidth=cand_width))
+            line['width'] = cand_width
             return True
         axis = LineString(_ends(line))
-        for left, right in sorted(((i, j) for i in range(0, 36, 5) for j in range(0, 36, 5)),
-                                  key=sum):
-            if not 0 < left+right < axis.length:
+        for left, right in sorted(((i, j) for i in range(0, max_stub + 1, step)
+                                   for j in range(0, max_stub + 1, step)), key=sum):
+            if not 0 < left + right < axis.length:
                 continue
-            cuts = [0, left, axis.length-right, axis.length]
+            cuts = [0, left, axis.length - right, axis.length]
             pts = [axis.interpolate(d).coords[0] for d in cuts]
-            parts = [_segment(line, a, b, target if i == 1 else None)
+            parts = [_segment(line, a, b, cand_width if i == 1 else None)
                      for i, (a, b) in enumerate(zip(pts, pts[1:])) if a != b]
             if replace(line, parts, gap):
                 return True
+        return False
+
+    def _is_pad_fanout(line):
+        axis = LineString(_ends(line))
+        if axis.length > 90.0 or not pads:
+            return False
+        net = _net(line)
+        layer = line['layerId']
+        p0, p1 = Point(axis.coords[0]), Point(axis.coords[-1])
+        same_pad = False
+        foreign_near = False
+        for o in fixed.values():
+            if not (o.get('width') and o.get('height')):
+                continue
+            if o.get('layerId', 12) not in (12, layer):
+                continue
+            shape, r = _core(o)
+            if _net(o) == net:
+                if p0.distance(shape) <= r + 18.0 or p1.distance(shape) <= r + 18.0:
+                    same_pad = True
+            else:
+                if axis.distance(shape) - r <= line['width'] / 2.0 + clearance_mil + 8.0:
+                    foreign_near = True
+            if same_pad and foreign_near:
+                return True
+        return False
+
+    def widen(line, target):
+        gap = clearance_mil + .5
+        if _try_widen_to(line, target, gap, max_stub=48, step=4):
+            return True
+        # Stepped-down maximum safe width only for short fine-pitch pad fanout corridors
+        if _is_pad_fanout(line):
+            lo_w = int(math.ceil(line['width'] + 0.999))
+            hi_w = int(math.floor(target - 1e-6))
+            for cand in range(hi_w, lo_w - 1, -1):
+                if cand >= target - 1e-3:
+                    continue
+                if _try_widen_to(line, float(cand), gap, max_stub=48, step=6):
+                    return True
         return False
 
     for entry in (wire_audit or {}).get('widthViolations', []):

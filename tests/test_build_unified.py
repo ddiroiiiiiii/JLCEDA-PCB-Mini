@@ -118,17 +118,62 @@ class UnifiedTest(unittest.TestCase):
         docs = {('SYMBOL','s'):[(dict(type='PART',id='p'),dict(BBOX=[-10,-8,20,8]))]}
         boxes = [[400,50,300,200],[30,50,250,280],[400,350,200,100],[30,350,160,210]]
         modules = [dict(box=box,name=r,parts={r:[]}) for r,box in zip(refs,boxes)]
-        plan = dict(dimensions=[1170,825],spec=dict(modules=modules),positions={r:(100,100) for r in refs})
+        plan = dict(dimensions=[1170,825],spec=dict(modules=modules),positions={r:(x+70,y+30) for r,(x,y,_,_) in zip(refs,boxes)})
         with patch('src.project.sch_emit.arrange',return_value=plan):
             _,page,_ = prune(docs,[],dict(zip(refs,items)),[(None,items)])
         self.assertEqual([v['value'] for h,v in page if h.get('type')=='TEXT'],
                          ['1  R4','2  R3','3  R2','4  R1'])
         for _,v in page:
             if v.get('key') in ('Designator','Value','Name'):
-                self.assertEqual(v['x'],105)
-                self.assertEqual(v['rotation'],0)
-                self.assertEqual(v['y'],dict(Designator=111,Value=89,Name=79)[v['key']])
-                self.assertEqual(v['align'],'CENTER_BOTTOM' if v['key']=='Designator' else 'CENTER_TOP')
+                x,y = plan['positions'][v['parentId']]
+                dx,dy,align = {'Designator':(5,11,'CENTER_BOTTOM'), 'Value':(5,-11,'CENTER_TOP'),
+                               'Name':(25,0,'LEFT_CENTER')}[v['key']]
+                self.assertEqual((v['x'],v['y'],v['rotation'],v['align']), (x+dx,y+dy,0,align))
+
+    def _redraw_at(self, positions):
+        from src.project.sch_emit import prune
+        items = []
+        for ref in positions:
+            attrs = [(dict(type='ATTR'),dict(key=k,value=value,x=7,y=9,parentId=ref))
+                     for k,value in [('Symbol','s'),('Name','={Value}'),('Designator',ref)]]
+            items.append((dict(type='COMPONENT',id=ref),dict(yAxisDirection='up',partId='p'),
+                          attrs,dict(Designator=ref,Symbol='s',Value='100nF 50V X7R')))
+        docs = {('SYMBOL','s'):[(dict(type='PART',id='p'),dict(BBOX=[-10,8,10,-8]))]}
+        module = dict(name='Signals',box=[0,0,400,220],parts=positions)
+        plan = dict(dimensions=[1170,825],spec=dict(modules=[module]),positions=positions)
+        with patch('src.project.sch_emit.arrange',return_value=plan):
+            _,page,_ = prune(docs,[],dict(zip(positions,items)),[(None,items)])
+        return [v for h,v in page if h['type']=='ATTR']
+
+    def test_inverted_symbol_bbox_no_text_overlap(self):
+        attrs = {a['key']:a for a in self._redraw_at({'C1':(150,100)})}
+        self.assertGreater(attrs['Designator']['y'],108)
+        self.assertEqual(attrs['Designator']['align'],'CENTER_BOTTOM')
+        self.assertLess(attrs['Name']['y'],92)
+        self.assertEqual(attrs['Name']['align'],'CENTER_TOP')
+
+    def test_schematic_text_collision_avoidance_and_hidden_attr_filter(self):
+        positions = {'RESISTOR_1001':(150,100),'RESISTOR_1002':(185,100),
+                     'RESISTOR_1003':(150,127)}
+        boxes = [(x-10,y-8,x+10,y+8) for x,y in positions.values()]
+        hidden = 0
+        for a in self._redraw_at(positions):
+            x,y = a['x'],a['y']
+            if a['key']=='Symbol':
+                self.assertEqual((x,y),(7,9))
+                self.assertNotIn('align',a)
+                hidden += 1
+                continue
+            w = len('100nF 50V X7R' if a['key']=='Name' else a['value'])*6.5
+            dx,dy = {'CENTER_BOTTOM':(-w/2,0),'CENTER_TOP':(-w/2,-10.5),
+                     'LEFT_CENTER':(0,-5.25),'RIGHT_CENTER':(-w,-5.25)}[a['align']]
+            l,b = x+dx,y+dy
+            self.assertTrue(0<l<l+w<400 and 0<b<b+10.5<178)
+            for left,bottom,right,top in boxes:
+                self.assertTrue(l>=right or l+w<=left or b>=top or b+10.5<=bottom)
+            boxes.append((l,b,l+w,b+10.5))
+        self.assertEqual(hidden,len(positions))
+        self.assertEqual(len(boxes),3*len(positions))
 
     def wired_source(self,large=False):
         self.sheets()
@@ -488,3 +533,35 @@ class UnifiedTest(unittest.TestCase):
             result = build_project(self.src,layout,self.root/layers,pour='A',pour_layers=layers)
             self.assertEqual(result['pourSource'],'explicit')
             self.assertEqual([p['layerId'] for p in result['pourPlan']],expected)
+
+    def test_verify_nets_match_allows_unconnected_mechanical_pads_only(self):
+        from src.project import sch_emit
+        expected = {'USB1': {'1': '+5V', '2': 'GND', '7': '', '8': ''}}
+        self.assertTrue(sch_emit._nets_match({'USB1': {'1': '+5V', '2': 'GND'}}, expected))
+        self.assertFalse(sch_emit._nets_match({'USB1': {'1': '+5V'}}, expected))
+        self.assertFalse(sch_emit._nets_match({'USB1': {'1': '+5V', '2': 'GND', '9': ''}}, expected))
+
+    def test_align_pcb_attrs_preserves_symbol_inherited_attrs(self):
+        from src.project import sch_emit
+        docs = {
+            ('DEVICE', 'dev1'): [(dict(type='META'), dict(attributes={'Symbol': 'sym1'}))],
+            ('SYMBOL', 'sym1'): [
+                (dict(type='ATTR', id='s1'), dict(parentId='', key='Supplier Part', value='')),
+                (dict(type='ATTR', id='s2'), dict(parentId='', key='JLCPCB Part Class', value='')),
+            ],
+        }
+        pcb_body = dict(attrs={'Supplier Part': '', 'JLCPCB Part Class': '', 'StaleOnlyOnPcb': 'x'})
+        pcb_children = [
+            (dict(type='ATTR', id='a1'), dict(parentId='c1', key='Supplier Part', value='')),
+            (dict(type='ATTR', id='a2'), dict(parentId='c1', key='JLCPCB Part Class', value='')),
+            (dict(type='ATTR', id='a3'), dict(parentId='c1', key='StaleOnlyOnPcb', value='x')),
+        ]
+        pcb_fields = {'Designator': 'LED1', 'Device': 'dev1', 'Supplier Part': '', 'JLCPCB Part Class': '', 'StaleOnlyOnPcb': 'x'}
+        sch_item = (dict(type='COMPONENT', id='sc1'), {}, [], {'Designator': 'LED1', 'Device': 'dev1'})
+        rows = [(dict(type='COMPONENT', id='c1'), pcb_body), *pcb_children]
+        pcb = {'LED1': (rows[0][0], pcb_body, pcb_children, pcb_fields)}
+        sch_emit._align_pcb_attrs(docs, rows, pcb, [(None, [sch_item])])
+        self.assertIn('Supplier Part', pcb_body['attrs'])
+        self.assertIn('JLCPCB Part Class', pcb_body['attrs'])
+        self.assertNotIn('StaleOnlyOnPcb', pcb_body['attrs'])
+        self.assertEqual([h['id'] for h, _ in rows if h['type'] == 'ATTR'], ['a1', 'a2'])

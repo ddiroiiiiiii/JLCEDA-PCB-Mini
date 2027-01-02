@@ -15,7 +15,7 @@ from src.parts.lcsc import Editor
 from src.project.geometry import compact, mil, uid
 from src.project.geometry import project_geometry, transform, finite, placement_sides
 from src.project import sch_emit, wiring
-from src.project.inspect import MM, board_source, inspect_project, power
+from src.project.inspect import MM, board_source, inspect_project, merge_pad_net, power
 from src.project.layers import LAYER_IDS, LAYER_NAMES, runs
 from src.project.traces import inputs, audit_traces, rules, net_priority_tier
 
@@ -504,9 +504,8 @@ def verify_parts(items,poses,pins,native=False):
             x,y = item['x']*MM,-item['y']*MM
             nets = {}
             for pad in item['pads']:
-                num,net = str(pad['padNumber']),pad.get('net') or ''
-                if nets.setdefault(num,net)!=net:
-                    raise ValueError(f'{ref}.{num} 原生焊盘网络冲突')
+                merge_pad_net(nets, pad['padNumber'], pad.get('net') or '',
+                              f"{ref}.{pad['padNumber']}", conflict_label='原生焊盘网络冲突')
         else:
             ref = item['ref']
             x,y = item['posMm']
@@ -587,7 +586,7 @@ return job && {jobId:job.jobId,layerPlan,classes};
     raise ValueError(f'自动布线超时（{timeout} 秒），已请求取消')
 
 
-def checks(client,pad_boxes=(),profile=None):
+def checks(client,pad_boxes=(),profile=None,*,pads=None,clearance_mil=None):
     ok = client.run('return await eda.pcb_Drc.check(true,false,false)')
     findings = client.run('return await eda.pcb_Drc.check(true,false,true)')
     counts = Counter()
@@ -651,7 +650,7 @@ return (await eda.pcb_PrimitiveVia.getAll()).map(v => [
             angles += 1
     extras = {}
     if profile and isinstance(lines,list) and lines:
-        extras['wireAudit'] = wiring.audit(lines,profile)
+        extras['wireAudit'] = wiring.audit(lines,profile,pads=pads,clearance_mil=clearance_mil)
     return dict(**extras,tracksByLayer=dict(by_layer),rightAngleCount=angles,rightAngleJunctions=junctions,
                 drcPassed=ok is True and findings==[],connectionErrors=connections,
                 otherDrcErrors=dict(counts),ratlineCount=total,trackCount=tracks,
@@ -924,7 +923,7 @@ def live(exe,project,pcb,poses,pins,autoroute,keep,timeout,profile,plan,sch,part
                 vias_list = [dict(id=h['id'],net=v.get('netName') or '',x=v['centerX'],y=v['centerY'],
                                   diameter=v['viaDiameter'],holeDiameter=v['holeDiameter'])
                              for h,v in pcb_rows if h['type']=='VIA']
-                wa = wiring.audit(copper_lines,profile) if copper_lines else None
+                wa = wiring.audit(copper_lines,profile,pads=live_pads,clearance_mil=clearance_mil) if copper_lines else None
                 if not findings and not (wa and wa.get('widthViolations')):
                     break
                 actions = plan_repairs(findings,copper_lines,vias_list,live_pads,
@@ -975,7 +974,7 @@ return await eda.pcb_PrimitivePour.rebuildAllCopperRegions();
             for pad in parts[ref]['geometry']['pads']:
                 l,top,r,bottom = transform(pad['box'],*pose,side=sides.get(ref, 'T'))
                 pad_boxes.append((l/MM,-bottom/MM,r/MM,-top/MM))
-        result.update(checks(client,pad_boxes,profile))
+        result.update(checks(client,pad_boxes,profile,pads=live_pads,clearance_mil=clearance_mil))
         return result
     finally:
         with suppress(Exception):

@@ -30,11 +30,47 @@ def arc(a,b,degrees):
     yield b
 
 
+def _rounded_rect_path(x,y,w,h,r):
+    h_abs = abs(h)
+    r = min(abs(r),abs(w)/2,h_abs/2)
+    if r<=0:
+        return [(x,y),(x+w,y),(x+w,y-h_abs),(x,y-h_abs),(x,y)],False
+    x0,x1 = (x,x+w) if w>=0 else (x+w,x)
+    y0,y1 = y,y-h_abs
+    raw = [x0+r,y0,'L',x1-r,y0,'ARC',-90,x1,y0-r,
+           'L',x1,y1+r,'ARC',-90,x1-r,y1,
+           'L',x0+r,y1,'ARC',-90,x0,y1+r,
+           'L',x0,y0-r,'ARC',-90,x0+r,y0]
+    return parse_path(raw)
+
+
+def _circle_coords(cx,cy,radius):
+    if radius<=0:
+        raise ValueError('板框圆弧半径无效')
+    r_mm = radius*MM
+    count = max(8,math.ceil(2*math.pi*math.sqrt(r_mm/(8*TOL))))
+    if count>4096:
+        raise ValueError('板框圆弧超出可解析范围')
+    pts = [(cx+radius*math.cos(2*math.pi*i/count),
+            cy+radius*math.sin(2*math.pi*i/count)) for i in range(count)]
+    pts.append(pts[0])
+    return pts,True
+
+
 def parse_path(path):
+    if path[:1]==['CIRCLE']:
+        if len(path)<4:
+            raise ValueError('板框路径不完整')
+        _,cx,cy,radius = path[:4]
+        return _circle_coords(cx,cy,radius)
     if path[:1]==['R']:
         x,y,w,h = path[1:5]
-        if any(path[5:]):
-            raise ValueError('暂不支持带圆角或旋转参数的矩形')
+        extra = path[5:]
+        if extra:
+            if len(extra)>=2 and extra[0]==0 and isinstance(extra[1],(int,float)) and extra[1]>0:
+                return _rounded_rect_path(x,y,w,h,extra[1])
+            if any(extra):
+                raise ValueError('暂不支持带圆角或旋转参数的矩形')
         return [(x,y),(x+w,y),(x+w,y-abs(h)),(x,y-abs(h)),(x,y)],False
     if len(path)<4:
         raise ValueError('板框路径不完整')
@@ -60,12 +96,51 @@ def parse_path(path):
     return coords,curved
 
 
+def _snap_open_endpoints(lines, tol=0.02):
+    """Bridge microscopic metric/imperial rounding gaps (<= tol mm) between degree-1 open ends."""
+    chains = [list(line.coords) for line in lines]
+    open_idx = [i for i,pts in enumerate(chains) if pts[0]!=pts[-1]]
+    if not open_idx:
+        return lines
+    used = set()
+    # Collect open endpoints as (chain_idx, end_pos_0_or_1, xy)
+    ends = []
+    for i in open_idx:
+        ends.append((i,0,chains[i][0]))
+        ends.append((i,1,chains[i][-1]))
+    pairs = []
+    for a in range(len(ends)):
+        ia,ea,pa = ends[a]
+        for b in range(a+1,len(ends)):
+            ib,eb,pb = ends[b]
+            if ia==ib and len(chains[ia])<3:
+                continue
+            d = math.hypot(pa[0]-pb[0],pa[1]-pb[1])
+            if 0<d<=tol:
+                pairs.append((d,a,b))
+    pairs.sort()
+    bridges = []
+    for _,a,b in pairs:
+        if a in used or b in used:
+            continue
+        used.add(a)
+        used.add(b)
+        bridges.append(LineString([ends[a][2],ends[b][2]]))
+    if not bridges:
+        return lines
+    merged = linemerge([*lines,*bridges])
+    return [merged] if merged.geom_type=='LineString' else list(merged.geoms)
+
+
 def profile(records,board):
     segments = []
+    seen = set()
     curved = False
     for kind,v in records:
         path = v.get('path')
         if not path:
+            if (v['startX'],v['startY'])==(v['endX'],v['endY']) and kind=='LINE':
+                continue
             path = [v['startX'],v['startY']]
             if kind=='ARC':
                 path += ['ARC',v['angle']]
@@ -73,9 +148,19 @@ def profile(records,board):
         coords,has_arc = parse_path(path)
         curved |= has_arc
         local = [(round(x*MM-board['minX'],5),round(board['maxY']-y*MM,5)) for x,y in coords]
+        if len(local)<2 or (len(local)==2 and local[0]==local[1]):
+            continue
+        sig = tuple(local) if local[0]<=local[-1] else tuple(reversed(local))
+        if sig in seen:
+            continue
+        seen.add(sig)
         segments.append(LineString(local))
+    if not segments:
+        raise ValueError('板框未闭合、自交或存在分叉')
     merged = linemerge(segments)
     lines = [merged] if merged.geom_type=='LineString' else list(merged.geoms)
+    if lines and not all(line.is_ring for line in lines):
+        lines = _snap_open_endpoints(lines)
     if not lines or not all(line.is_ring for line in lines):
         raise ValueError('板框未闭合、自交或存在分叉')
     shells = sorted((Polygon(line) for line in lines),key=lambda p:p.area,reverse=True)

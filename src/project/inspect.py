@@ -62,7 +62,7 @@ def load_project(path):
                 current = docs[v['docType'], v['uuid']]
             elif current is None:
                 raise ValueError(f'第 {i} 行之前缺 DOCHEAD')
-            elif kind in ('META','COMPONENT','ATTR','PAD_NET','LAYER','POLY','ARC','LINE','NET','PAD','FILL'):
+            elif kind in ('META','COMPONENT','ATTR','PAD_NET','LAYER','POLY','ARC','LINE','NET','PAD','FILL','HOLE'):
                 key = kind, h.get('id', f'@{i}')
                 ticket = h.get('ticket', i)
                 if key not in current or ticket >= current[key][0]:
@@ -133,19 +133,24 @@ def board_outline(doc):
             if prefix+'X' in v and prefix+'Y' in v:
                 points.append((v[prefix+'X'], v[prefix+'Y']))
         path = v.get('path') or []
-        if path[:1] == ['R']:
-            x,y,w,h = path[1:5]
-            points.extend([(x,y),(x+w,y-abs(h))])
-        else:
-            nums = []
-            for token in [*path, None]:
-                if type(token) in (int,float):
-                    nums.append(token)
-                else:
-                    # An odd segment can include an arc angle preceding the endpoint.
-                    nums = nums[len(nums)%2:]
-                    points.extend(zip(nums[::2],nums[1::2]))
-                    nums = []
+        subpaths = path if path and isinstance(path[0], list) else ([path] if path else [])
+        for sp in subpaths:
+            if sp[:1] == ['R']:
+                x,y,w,h = sp[1:5]
+                points.extend([(x,y),(x+w,y-abs(h))])
+            elif sp[:1] == ['CIRCLE'] and len(sp) >= 4:
+                _,cx,cy,radius = sp[:4]
+                points.extend([(cx-radius,cy-radius),(cx+radius,cy+radius)])
+            else:
+                nums = []
+                for token in [*sp, None]:
+                    if type(token) in (int,float):
+                        nums.append(token)
+                    else:
+                        # An odd segment can include an arc angle preceding the endpoint.
+                        nums = nums[len(nums)%2:]
+                        points.extend(zip(nums[::2],nums[1::2]))
+                        nums = []
     if not points:
         return None
     if not all(math.isfinite(x) and math.isfinite(y) for x,y in points):
@@ -166,16 +171,51 @@ def power(net):
     return bool(re.fullmatch(r'\+?(?:[ADP]?GND|VSS[AD]?|VCC|VDD[AD]?|VBAT|VBUS|VIN)|[+-]?\d+(?:\.\d+)?V\d*',net,re.I))
 
 
-def components(rows, devices, board, pcb):
+def merge_pad_net(nets, num, net, label, conflict_label='焊盘网络冲突'):
+    """Merge same-pin duplicate pad nets: allow {net, ''} with notice, reject distinct non-empty nets."""
+    num = str(num)
+    net = net or ''
+    if num not in nets:
+        nets[num] = net
+        return None
+    existing = nets[num]
+    if existing == net:
+        return None
+    if not existing and net:
+        nets[num] = net
+        return (num, net)
+    if existing and not net:
+        return (num, existing)
+    raise ValueError(f'{label} {conflict_label}')
+
+
+def _footprint_electrical_info(docs, fp_uuid):
+    if not docs or not fp_uuid or ('FOOTPRINT', fp_uuid) not in docs:
+        return None
+    rows = docs['FOOTPRINT', fp_uuid]
+    pad_count = 0
+    plated_count = 0
+    for kind, _, v in rows:
+        if kind == 'PAD':
+            pad_count += 1
+            if v.get('plated', False) or v.get('layerId') in (1, 2):
+                plated_count += 1
+    return pad_count, plated_count
+
+
+def components(rows, devices, board, pcb, warnings=None, docs=None):
     attrs, pins = defaultdict(dict), defaultdict(dict)
+    merged_blank = defaultdict(dict)
     for kind, key, v in rows:
         if kind == 'ATTR':
             attrs[v['parentId']][v['key']] = v.get('value')
         elif kind == 'PAD_NET':
             _, parent, number, *_ = json.loads(key)
             net = v.get('padNet') or v.get('netName') or ''
-            if pins[parent].setdefault(str(number), net) != net:
-                raise ValueError(f'{parent}.{number} 焊盘网络冲突')
+            notice = merge_pad_net(pins[parent], number, net, f'{parent}.{number}')
+            if notice is not None:
+                merged_blank[parent][notice[0]] = notice[1]
+    seen_parents = set()
     for kind, key, v in rows:
         if kind != 'COMPONENT':
             continue
@@ -187,18 +227,32 @@ def components(rows, devices, board, pcb):
         ref = str(data.get('Designator','')).strip()
         if not ref:
             continue
+        seen_parents.add(key)
+        if warnings is not None and key in merged_blank:
+            for num, net in sorted(merged_blank[key].items()):
+                warnings.append(f'{ref}.{num} 同脚号多焊盘存在未连线空焊盘，已按有效网络 {net} 兼容')
         device = devices.get(data.get('Device') or v.get('deviceUuid'), {})
         a = {**(device.get('attributes') or {}), **data}
         pos = None
         if board and 'x' in v and 'y' in v:
             pos = [round(v['x']*MM-board['minX'],4),round(board['maxY']-v['y']*MM,4)]
-        yield dict(ref=ref, lcsc=a.get('Supplier Part') or '',
-                   mpn=a.get('Manufacturer Part') or device.get('title') or '',
-                   manufacturer=a.get('Manufacturer') or '', value=a.get('Value') or '',
-                   package=a.get('Supplier Footprint') or '', footprint=a.get('Footprint') or '',
-                   has3dModel=bool(a.get('3D Model')), rotation=v.get('angle',0), posMm=pos,
-                   layer=('B' if v.get('layerId')==2 else 'T') if pcb else None,
-                   pinCount=len(pins[key]),pinNets=pins[key],nets=sorted(set(pins[key].values())-{''}))
+        fp_uuid = a.get('Footprint') or v.get('footprintUuid') or ''
+        item = dict(ref=ref, lcsc=a.get('Supplier Part') or '',
+                    mpn=a.get('Manufacturer Part') or device.get('title') or '',
+                    manufacturer=a.get('Manufacturer') or '', value=a.get('Value') or '',
+                    package=a.get('Supplier Footprint') or '', footprint=fp_uuid,
+                    has3dModel=bool(a.get('3D Model')), rotation=v.get('angle',0), posMm=pos,
+                    layer=('B' if v.get('layerId')==2 else 'T') if pcb else None,
+                    pinCount=len(pins[key]),pinNets=pins[key],nets=sorted(set(pins[key].values())-{''}))
+        if pcb and item['pinCount'] == 0:
+            fp_info = _footprint_electrical_info(docs, fp_uuid)
+            if fp_info is not None and (fp_info[0] == 0 or fp_info[1] <= 1):
+                item['nonElectrical'] = True
+        yield item
+    if warnings is not None:
+        for parent in sorted(merged_blank.keys() - seen_parents):
+            for num, net in sorted(merged_blank[parent].items()):
+                warnings.append(f'{parent}.{num} 同脚号多焊盘存在未连线空焊盘，已按有效网络 {net} 兼容')
 
 
 NAMES = dict(mcu_core='主控与外围', usb_uart_bridge='USB 转串口', usb_interface='USB 接口',
@@ -341,8 +395,9 @@ def inspect_docs(title, docs):
     board = board_outline(boards[0]) if boards else None
     sheets = [rows for (kind,_),rows in docs.items() if kind=='SCH_PAGE']
     parts = {}
+    warnings = []
     for rows in boards or sheets:
-        for p in components(rows,devices,board,bool(boards)):
+        for p in components(rows,devices,board,bool(boards),warnings=warnings,docs=docs):
             if p['ref'] in parts:
                 raise ValueError('位号重复 '+p['ref'])
             parts[p['ref']]=p
@@ -353,7 +408,7 @@ def inspect_docs(title, docs):
                              if key[0] in ('PCB','FOOTPRINT','DEVICE','SCH_PAGE')])
     return dict(title=title,sourceId=source_id,boardMm=board,componentCount=len(parts),components=list(parts.values()),
                 modules=modules,hasPcb=bool(boards),boardUuid=keys[0][1] if keys else None,
-                boardName=board_name(keys[0][1],boards[0]) if keys else None)
+                boardName=board_name(keys[0][1],boards[0]) if keys else None,warnings=warnings)
 
 
 def main(argv=None):
@@ -373,7 +428,8 @@ def main(argv=None):
                 result = dict(out=str(args.out),boardCount=len(result['boards']))
             else:
                 result = dict(out=str(args.out),boardUuid=result['boardUuid'],
-                              componentCount=result['componentCount'],boardMm=result['boardMm'])
+                              componentCount=result['componentCount'],boardMm=result['boardMm'],
+                              warnings=result.get('warnings',[]))
         print(json.dumps(result,ensure_ascii=False,separators=(',',':')))
     except (OSError,ValueError,KeyError,TypeError,BadZipFile) as exc:
         parser.error(str(exc))

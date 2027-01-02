@@ -31,17 +31,22 @@ class AcceptanceTests(unittest.TestCase):
         path.write_text(text.replace('MnewR7','0402WGF1002TCE').replace('MnewC1','0402CG101J500NT'),'utf8')
 
     def test_rules(self):
+        from src.parts.builtin_catalog import builtin_compact_chips, builtin_leds
         rules = builtin_catalog()['rules']
-        self.assertEqual(len(rules),44)
-        self.assertEqual(len(_catalog(Path('builtin'))[1]),44)
+        self.assertGreaterEqual(len(rules),110)
+        self.assertEqual(len(_catalog(Path('builtin'))[1]),len(rules))
         for key in ('value','lcsc','mpn'):
-            self.assertEqual(len({r[key] for r in rules}),44)
+            self.assertEqual(len({r[key] for r in rules}),len(rules))
         for r in rules:
             self.assertEqual(r['targetPackage'],'0402')
             self.assertRegex(r['lcsc'],r'^C[0-9]+$')
-            self.assertRegex(r['mpn'],r'^[A-Z0-9]+$')
+            self.assertRegex(r['mpn'],r'^[A-Z0-9._/-]+$')
         rules[0].clear()
         self.assertTrue(builtin_catalog()['rules'][0])
+        leds = builtin_leds()
+        self.assertTrue({'red','green','blue','yellow','white'} <= leds.keys())
+        chips = builtin_compact_chips()
+        self.assertGreaterEqual(len(chips),8)
 
     def test_resolve(self):
         self.library()
@@ -59,7 +64,7 @@ class AcceptanceTests(unittest.TestCase):
         fixture(lib,False)
         custom = dict(refs={'C1':dict(lcsc='C2')},
                       rules=[dict(targetPackage='0402',value='10K',lcsc='C1')])
-        self.assertEqual(len(_catalog(custom,use_builtin=True)[1]),44)
+        self.assertEqual(len(_catalog(custom,use_builtin=True)[1]),len(builtin_catalog()['rules']))
         result = resolve_shrink(analyze_shrink(src,include_review=True),custom,self.root/'resolved',
                                 builtin_catalog=True,partial=True,library_project=lib)
         self.assertEqual(result['summary']['approvedCount'],2)

@@ -8,7 +8,7 @@ import re
 from zipfile import BadZipFile
 
 from src.project.fit import EPS, datum, side_entry_vector
-from src.project.geometry import finite, project_geometry, transform
+from src.project.geometry import collect_geometry_warnings, finite, project_geometry, transform
 from src.project.inspect import board_source, power
 
 OPTIONS = dict(edgeThresholdMm='edge_threshold',centerTolMm='center_tol',
@@ -245,7 +245,7 @@ def infer_constraints(path,*,shrink=None,edge=0.2,edge_threshold=1.5,center_tol=
         raise ValueError('裁剪计划与源板尺寸不符')
     w,h = board['width'],board['height']
     reasons = dict(overhang={},anchors={},proximity={})
-    warnings,anchors = [],{}
+    warnings,anchors = collect_geometry_warnings(parts),{}
     for ref,p in sorted(parts.items()):
         x,y = p['posMm']
         a = p['rotation']

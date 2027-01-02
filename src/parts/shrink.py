@@ -394,32 +394,58 @@ def _resolve_item(item, entry, docs):
 
 
 def resolve_shrink(source, catalog=None, out=None, *, eda=None, library_project=None,
-                   partial=False, builtin_catalog=False):
+                   partial=False, builtin_catalog=False, online=False, require_3d=True):
     if out is None:
         raise ValueError('请指定输出目录')
     if bool(eda) == bool(library_project):
         raise ValueError('请指定 --eda 或 --library-project 其中之一')
+    if online and not eda:
+        raise ValueError('--online 需要配合 --eda 使用')
     out = Path(out)
     if out.exists() or out.is_symlink():
         raise ValueError('输出目录已存在')
     data = deepcopy(source) if isinstance(source,dict) else json.loads(Path(source).read_text('utf-8-sig'))
     approved = load_replacements(data)
-    refs,rules = _catalog(catalog, use_builtin=builtin_catalog)
-    missing,matched,codes = [],{},{}
+    use_builtin = builtin_catalog or catalog == 'builtin' or (catalog == Path('builtin') and not Path('builtin').is_file())
+    refs,rules = _catalog(catalog, use_builtin=builtin_catalog) if (catalog is not None or builtin_catalog) else ({}, {})
+    leds = None
+    if use_builtin:
+        from src.parts.builtin_catalog import builtin_leds
+        leds = builtin_leds()
+    missing_items,matched,codes = {},{},{}
     for ref,item in approved.items():
         entry = refs.get(ref)
         if entry is None:
             entry = rules.get(_rule_key(item.get('targetPackage') or '',item['value']),{})
+        if not entry and leds and ref.upper().startswith('LED') and (item.get('targetPackage') or '').upper() == '0402':
+            from src.parts.online import infer_led_color
+            color = infer_led_color(' '.join(str(item.get(k) or '') for k in ('value', 'mpn', 'package')))
+            if color and color in leds:
+                entry = leds[color]
         code = (entry.get('lcsc') or '').strip().upper()
         if not code:
-            missing.append(ref)
-            item.update(approved=False,resolved=False)
+            missing_items[ref] = item
             continue
         mpn = (entry.get('mpn') or '').strip()
         if codes.get(code) and mpn and codes[code]!=mpn:
             raise ValueError(f'{code} 型号冲突')
         codes[code] = mpn or codes.get(code,'')
         matched[ref] = dict(entry,lcsc=code,mpn=mpn)
+    online_audit = {}
+    if online and missing_items:
+        from src.parts.online import online_resolve_missing
+        online_found, online_audit = online_resolve_missing(missing_items, eda, require_3d=require_3d)
+        for ref, entry in online_found.items():
+            code = entry['lcsc'].strip().upper()
+            mpn = (entry.get('mpn') or '').strip()
+            if codes.get(code) and mpn and codes[code] != mpn:
+                continue
+            codes[code] = mpn or codes.get(code, '')
+            matched[ref] = dict(entry, lcsc=code, mpn=mpn)
+            missing_items.pop(ref, None)
+    missing = list(missing_items)
+    for ref in missing:
+        approved[ref].update(approved=False, resolved=False)
     if missing and not partial:
         raise ValueError('catalog 缺少 LCSC 位号 '+', '.join(missing))
     folder = (out/'library' if eda else Path(library_project)).resolve()
@@ -436,6 +462,8 @@ def resolve_shrink(source, catalog=None, out=None, *, eda=None, library_project=
     for ref,entry in matched.items():
         _resolve_item(approved[ref],entry,docs)
     data.update(resolved=True,libraryProject=str(folder),unresolvedRefs=missing)
+    if online_audit:
+        data['onlineResolve'] = online_audit
     summary = data['summary']
     total = summary['totalBodyAreaMm2']
     saved = round(sum(approved[r]['savedAreaMm2'] for r in matched),10)
@@ -459,6 +487,8 @@ def main(argv=None):
     parser.add_argument('--out',type=Path)
     parser.add_argument('--catalog',help='CSV / JSON 路径或 builtin')
     parser.add_argument('--builtin-catalog',action='store_true',help='启用内置 0402 阻容库，自定义规则优先')
+    parser.add_argument('--online',action='store_true',help='对未命中内置库的阻容/LED 自动调用嘉立创在线检索立创官方库')
+    parser.add_argument('--allow-no-3d',action='store_true',help='配合 --online 使用，允许命中无 3D 模型候选')
     parser.add_argument('--partial',action='store_true')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--eda')
@@ -466,12 +496,14 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         if args.action=='resolve':
-            if not (args.catalog or args.builtin_catalog) or not args.out:
-                parser.error('resolve 需要 --catalog 或 --builtin-catalog，并指定 --out')
+            if not (args.catalog or args.builtin_catalog or args.online) or not args.out:
+                parser.error('resolve 需要 --catalog、--builtin-catalog 或 --online，并指定 --out')
             report = resolve_shrink(args.source,args.catalog,args.out,eda=args.eda,
-                                    builtin_catalog=args.builtin_catalog,library_project=args.library_project,partial=args.partial)
+                                    builtin_catalog=args.builtin_catalog,library_project=args.library_project,
+                                    partial=args.partial,online=args.online,require_3d=not args.allow_no_3d)
             print(json.dumps(dict(out=str(args.out/'resolved-replacements.json'),summary=report['summary'],
-                                  unresolvedRefs=report['unresolvedRefs']),ensure_ascii=False))
+                                  unresolvedRefs=report['unresolvedRefs'],
+                                  onlineResolved=len([v for v in report.get('onlineResolve',{}).values() if 'chosen' in v])),ensure_ascii=False))
             return 0
         report = analyze_shrink(args.source, board=args.board, target_passive=args.target,
                                 include_review=args.include_review, shrink=args.plan)

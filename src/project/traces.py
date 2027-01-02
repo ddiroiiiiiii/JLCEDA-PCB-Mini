@@ -47,8 +47,15 @@ def inputs(path, layout, index, geometry=None,replacements=None):
         pose = poses[r]
         nets = p['pinNets']
         shapes = p['geometry']['pads']
-        if not nets or set(nets)-{pad['pin'] for pad in shapes}:
+        if not shapes:
+            if nets:
+                raise ValueError(f'{r} 缺少焊盘或网络')
+            continue
+        if set(nets)-{pad['pin'] for pad in shapes}:
             raise ValueError(f'{r} 缺少焊盘或网络')
+        if not nets and not p.get('nonElectrical'):
+            if sum(1 for pad in shapes if pad.get('plated') or pad.get('layer') in (1,2)) >= 2:
+                raise ValueError(f'{r} 缺少焊盘或网络')
         for pad in shapes:
             if pad['layer'] not in (1,2,12):
                 raise ValueError(f'{r} 不支持的焊盘层')

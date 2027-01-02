@@ -35,19 +35,36 @@ $EDA = "D:\嘉立创\lceda-pro\lceda-pro.exe"   # 以 check_env.py 探测结果�
   --target 0402 `
   --out <board>/config/shrink_parts.json
 
-# 3.2 使用内置 44 颗实机验真 0402 基础库一键解析真实封装、符号与 3D 模型
-& $PY pcb_mini.py shrink-parts resolve <source.epro2> `
-  --plan <board>/config/pruned/shrink_plan.json `
-  --target 0402 `
-  --catalog builtin --partial `
+# 3.2 使用内置 114 颗阻容 + 6 颗 0402 LED 实机验真库，并开启 --online 自动在线检索未命中料号
+& $PY pcb_mini.py shrink-parts resolve <board>/config/shrink_parts.json `
+  --catalog builtin --online --partial `
   --eda $EDA `
   --out <board>/config/resolved
 # 输出：<board>/config/resolved/resolved-replacements.json
+
+# 3.3 通用在线搜料（阻容/LED/LDO/MOS/串口桥/MCU 小封装候选检索，均按官方立创库+封装+3D 过滤排序）
+& $PY pcb_mini.py search-parts "CH340E" --package MSOP-10 --require-3d --eda $EDA
+& $PY pcb_mini.py search-parts "ME6211C33M5G" --package SOT-23-5 --require-3d --eda $EDA
+& $PY pcb_mini.py search-parts "31.6kΩ 0402" --kind R --package 0402 --value "31.6kΩ" --require-3d --eda $EDA
 ```
 
-## 4. 自动推导机械与功能邻近约束（`infer`）
+## 4. 一键实测推荐尺寸对比与约束导出（`recommend` / `infer`）
 
 ```powershell
+# 4.1 一键实测评估“不升层 vs +2 层升层”各档推荐尺寸并输出中文 Markdown 对比表（供第 ③ 步请用户确认）
+& $PY pcb_mini.py recommend <source.epro2> `
+  --plan <board>/config/pruned/shrink_plan.json `
+  --replacements <board>/config/resolved/resolved-replacements.json `
+  --out <board>/config/recommend.json `
+  --markdown
+
+# 4.2 用户选定方案代号（如 4L-2）后，一键导出该方案已复验的 constraints.json 与推荐 build 参数
+& $PY pcb_mini.py recommend `
+  --from-report <board>/config/recommend.json `
+  --select 4L-2 `
+  --constraints-out <board>/config/constraints.json
+
+# 4.3 （可选底层调试）单独推导源板机械与功能邻近约束
 & $PY pcb_mini.py infer <source.epro2> `
   --clusters `
   --plan <board>/config/pruned/shrink_plan.json `
@@ -55,7 +72,7 @@ $EDA = "D:\嘉立创\lceda-pro\lceda-pro.exe"   # 以 check_env.py 探测结果�
   --out <board>/config/inferred.json
 ```
 
-说明：`infer --clusters` 自动识别探出器件（天线/边沿接插件）、靠边接口锚点、晶振/电源环路/运放反馈/去耦阻容的焊盘级 `proximity` 约束，并对非纯去耦关键件自动标记 `sameSide: true`。
+说明：`recommend` 内部自动调用 `infer --clusters`、默认开启 `R2.0 + 4×M2`、`gap >= 1.0 mm`、原板保拓扑 `sourceCompact` 与 100% 丝印可见校验；所有非纯去耦关键阻容/电感/晶振强制 `sameSide: true` 锁定同面。
 
 ## 5. 原板保拓扑布局与 SVG 预览（`fit` + `preview`）
 

@@ -8,6 +8,7 @@ if __name__ == "__main__":
   enclosure   四面开窗外壳与干涉检查（离线 OBJ、估高或实机导出）
   pipeline    一键裁剪、缩件、布局、试布、建板及生产包导出
   sweep       扫描候选板框尺寸，比较布局和试布可行性
+  recommend   一键实测评估“不升层 vs +2 层升层”推荐缩板尺寸对比表，并按方案代号导出约束
   inspect     读取器件、板框、模块与引脚网络
   shrink-parts   分析封装缩小候选并解析真实立创器件库（analyze / resolve）
   compare-parts  根据本地候选表比较封装尺寸与规格
@@ -22,6 +23,7 @@ if __name__ == "__main__":
 
 嘉立创专业版
   build       生成原理图与 PCB 工程，支持 --replacements 真实替换器件、--add-layers 升层、--adaptive-width 自适应线宽、--sync-3d 同步 3D 模型及实机布线/铺铜/DRC
+  search-parts 在线检索立创官方器件库（阻容/LED/分立/IC），按封装、参数与 3D 过滤排序
   sync-3d     按 LCSC 编号向国内嘉立创库同步海外/旧版工程缺失或失效的 3D 模型绑定
   parts       按 LCSC 编号或 BOM 选料
   schematic   按网络和分区生成原理图
@@ -43,11 +45,17 @@ if __name__ == "__main__":
     elif sys.argv[1:2]==["sweep"]:
         from src.project.sweep import main
         sys.exit(main(sys.argv[2:]))
+    elif sys.argv[1:2]==["recommend"]:
+        from src.project.recommend import main
+        sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["pipeline"]:
         from src.project.pipeline import main
         sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["shrink-parts"]:
         from src.parts.shrink import main
+        sys.exit(main(sys.argv[2:]))
+    elif sys.argv[1:2]==["search-parts"]:
+        from src.parts.online import main
         sys.exit(main(sys.argv[2:]))
     elif sys.argv[1:2]==["compare-parts"]:
         from src.parts.compare import main

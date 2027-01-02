@@ -143,13 +143,16 @@ def prune_project(path, out_dir, target_size=None, max_height=None, drop_modules
         owners = {r for r in remaining if name in parts[r]['nets']}
         if not owners & mcus or len(owners)<2:
             raise ValueError('保留网络必须连接主控与另一器件 '+name)
+    warnings = list(report.get('warnings', ()))
     for r in sorted(remaining):
         if not parts[r]['pinCount']:
-            raise ValueError('缺少焊盘网络 '+r)
+            if parts[r].get('nonElectrical'):
+                warnings.append(f'{r} 无电气焊盘网络（纯机械/固定孔或单焊盘器件），已保留')
+            else:
+                raise ValueError('缺少焊盘网络 '+r)
     mapping = normalize({r:parts[r] for r in remaining})
     degree = counts(remaining)
     pins, nets = {}, defaultdict(list)
-    warnings = []
     links = usb_links(parts,remaining)
     for link in links:
         if not link['after']:

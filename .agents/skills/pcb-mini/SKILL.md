@@ -34,11 +34,11 @@ python .agents/skills/pcb-mini/scripts/check_env.py
    - 核查原板尺寸、铜层数、器件数、顶/底面分布、LCSC 编号与 3D 覆盖率，以及原板特殊机械特征（天线悬出、侧插接插件、槽孔）。
 2. **② 必选 / 可选功能模块分析（待用户确认）**
    - 结合电路拓扑与器件 BOM，用通俗中文向用户拆解**核心必选模块**（主控、电源、关键传感/驱动、核心通信接口）与**可选裁剪模块**（调试排针、辅助 LED、备用通道、外设扩展接口等），给出 2–3 套裁剪方案及预估删件/缩面积收益。
-   - **暂停等待用户选定裁剪方案**，再运行 `prune` 与 `shrink-parts analyze --plan` / `resolve --catalog builtin --partial --eda`。
-3. **③ 实测可排的推荐尺寸评估（待用户确认）**
-   - 运行 `infer --clusters --plan ... --replacements ...` 提取机械与电气邻近约束，用 `fit`（启用 `R2.0 + 4×M2`、`sourceCompact`、`gap >= 1.0 mm`）实测多个目标尺寸。
-   - 按**「不升层（维持原层数）」与「+2 层升层（如 4L→6L）」**分档列出实测通过的推荐尺寸、面积缩减率、线长估算与布线裕量。
-   - **暂停等待用户选定目标尺寸与层数**。
+   - **暂停等待用户选定裁剪方案**，再运行 `prune` 与 `shrink-parts analyze --plan` / `resolve --catalog builtin --online --partial --eda`（若需评估大封装芯片/LDO/串口桥缩小，可用 `search-parts` 在线检索立创官方库并人工核对 `pinMap`）。
+3. **③ 实测可排的推荐尺寸评估（`recommend`，待用户确认）**
+   - 直接运行 `pcb_mini.py recommend <source> --plan ... --replacements ... --out <dir>/config/recommend.json --markdown`（内部自动调用 `infer --clusters`、启用 `R2.0 + 4×M2`、`sourceCompact`、`gap >= 1.0 mm` 与 100% 丝印可见校验）。
+   - 按**「不升层（维持原层数）」与「+2 层升层（如 2L→4L / 4L→6L，含功能优先双面选项）」**分档向用户展示实测通过的推荐方案表（方案代号、尺寸、面积缩减率、顶/底分布、HPWL 线长估算与布线裕量）。
+   - **暂停等待用户选定方案代号（如 `4L-2`）**，再用 `recommend --from-report ... --select <代号> --constraints-out <dir>/config/constraints.json` 一键导出该方案的精确约束进入 `fit` + `build`。
 4. **④ 全流程建板、原生 DRC 验收、制板包与报告交付**
    - 执行 `build --eda --autoroute --adaptive-width --sync-3d`（默认已开启官方图框重绘、DRC 自动修复、安全原生泪滴与自动铺铜）；
    - 执行 `export --source ... --generic --with-obj --allow-missing-step` 导出并审计 2/4/6 层 Gerber、钻孔、BOM、CPL、STEP、OBJ；
@@ -57,7 +57,7 @@ python .agents/skills/pcb-mini/scripts/check_env.py
   - 晶振及负载电容、DC-DC/LDO/电荷泵环路电容、运放高阻反馈阻容、信号电阻、ESD 阵列等强制锁定同面（`sameSide: true`）；
   - `autoFlip` 仅允许纯电源-GND 2 脚去耦电容在满足 `proximity` 半径内背贴；如无必要，优先保持原板面分布（`flip = 0`）。
 - **原理图与布线质量标准**：
-  - 重绘原理图必须使用嘉立创官方标准图框（`Sheet-Symbol_A4/A3/A2/A1`）、加粗红色模块框（`strokeWidth=3`, `#CC0000`）、大号红色标题（`24pt`）、从左往右/从上往下顶底齐平网格排版与长网络标签自适应字号；
+  - 重绘原理图必须使用嘉立创官方标准图框（`Sheet-Symbol_A4/A3/A2/A1`）、加粗红色模块框（`strokeWidth=3`, `#CC0000`）、大号红色标题（`24pt`）、从左往右/从上往下顶底齐平网格排版、长网络标签自适应字号，以及**仿 PCB 丝印式的原理图位号/数值二维防碰撞避让**（零文字重叠、不压符号本体与引脚引线）；
   - PCB 自动布线后默认执行原生 **DRC 自动修复**与**走线对齐几何安全泪滴**（无内桩凸角、无拐弯越界、无偏心折线台阶），并校验 `ratlineCount == 0`、`connectionErrors == 0`、`Clearance Error == 0`、`rightAngleCount == 0` 与 `wireAudit.passed == true`。
 
 ## 3. 按需查阅参考手册与模板

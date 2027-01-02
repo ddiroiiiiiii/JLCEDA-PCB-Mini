@@ -109,3 +109,30 @@ class AdaptiveTest(unittest.TestCase):
             self.assertTrue(by_id[z]['use'])
             self.assertTrue(by_id[z]['show'])
             self.assertEqual(by_id[z]['layerStatus'],1)
+
+    def test_fine_pitch_power_fanout_clearance_audit(self):
+        profile = dict(adaptiveWidth=True, trackMinMil=5.0, defaultsMil=dict(spacing=6.0),
+                       widthBasis={'+5V': dict(widthMil=12.0, reason='power')}, pairs=[])
+        # A 55 mil, 5 mil +5V trace escaping a fine-pitch pad with an adjacent foreign GND pad
+        # 14 mil center-to-center away (pad width 10 -> half=5, trace half at 6 mil=3 -> gap=6.0 < 6.25).
+        line = dict(netName='+5V', layerId=2, width=5.0, startX=0.0, startY=0.0, endX=55.0, endY=0.0)
+        pads = [
+            dict(id='p1', net='+5V', layerId=2, x=0.0, y=0.0, width=10.0, height=10.0),
+            dict(id='p2', net='GND', layerId=2, x=25.0, y=14.0, width=10.0, height=10.0),
+        ]
+        # Without pads info, >48 mil fails as before
+        self.assertFalse(wiring.audit([line], profile)['passed'])
+        # With live pads, physically clearance-blocked short pad fanout passes cleanly with audit reason
+        res = wiring.audit([line], profile, pads=pads, clearance_mil=6.0)
+        self.assertTrue(res['passed'])
+        self.assertEqual(res['widthViolations'], [])
+        self.assertEqual(res['neckDownSegments'][0]['reason'], 'fine_pitch_pad_fanout_clearance_limit')
+        # Open-space 55 mil trace (foreign pad far away) must STILL fail and trigger widening!
+        far_pads = [
+            dict(id='p1', net='+5V', layerId=2, x=0.0, y=0.0, width=10.0, height=10.0),
+            dict(id='p2', net='GND', layerId=2, x=25.0, y=60.0, width=10.0, height=10.0),
+        ]
+        self.assertFalse(wiring.audit([line], profile, pads=far_pads, clearance_mil=6.0)['passed'])
+        # Long trunk (>90 mil) must NEVER be exempted even if passing near a pad!
+        long_line = dict(line, endX=120.0)
+        self.assertFalse(wiring.audit([long_line], profile, pads=pads, clearance_mil=6.0)['passed'])

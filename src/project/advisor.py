@@ -113,12 +113,13 @@ def analyze_board(source: Path | str, board: str | None = None) -> dict:
                    recommendedMinAreaMm2=minimum, essentialMinAreaMm2=round(core / .5, 1),
                    recommendedSquareMm=math.ceil(math.sqrt(minimum)))
     c = inferred['constraints']
+    all_warnings = list(dict.fromkeys([*report.get('warnings', ()), *inferred['warnings']]))
     info = dict(overhang=c.get('overhang', []), anchors=sorted(c.get('anchors', {})),
-                proximityCount=len(c.get('proximity', [])), warnings=inferred['warnings'])
+                proximityCount=len(c.get('proximity', [])), warnings=all_warnings)
     return dict({k: report[k] for k in ('title', 'boardUuid', 'boardName', 'boardMm', 'componentCount')},
                 source=str(source), boards=boards, modules=modules, essentialSummary=summary,
                 netCount=len({n for p in parts.values() for n in p['nets']}),
-                inferred=info, usbLinks=usb_links(parts, parts.keys()), warnings=inferred['warnings'])
+                inferred=info, usbLinks=usb_links(parts, parts.keys()), warnings=all_warnings)
 
 
 @contextmanager

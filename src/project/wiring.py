@@ -4,7 +4,8 @@ from math import dist, hypot, isfinite
 from itertools import combinations
 import re
 from statistics import median
-from shapely.geometry import LineString
+from shapely.affinity import rotate as _rotate, translate as _translate
+from shapely.geometry import LineString, Point, box as _box
 from src.project.geometry import finite
 from src.project.inspect import power, MM
 
@@ -209,9 +210,75 @@ def parallel_lengths(tracks,partners,gap):
             for z,(total,length) in sorted(layers.items())]
 
 
-def audit(lines,profile,routing_rules=None):
+def _pad_geom(pad):
+    if pad.get('_polygon') is not None:
+        return pad['_polygon']
+    x, y = float(pad['x']), float(pad['y'])
+    w = float(pad.get('width') or pad.get('diameter') or 10.0)
+    h = float(pad.get('height') or pad.get('diameter') or w)
+    shape = str(pad.get('shape') or 'RECT').upper()
+    if shape in ('ELLIPSE', 'ROUND', 'CIRCLE') and abs(w - h) <= 1e-6:
+        return Point(x, y).buffer(w / 2.0)
+    g = _box(-w / 2.0, -h / 2.0, w / 2.0, h / 2.0)
+    angle = float(pad.get('angle') or pad.get('rot') or 0.0)
+    if angle % 360:
+        g = _rotate(g, angle, origin=(0.0, 0.0))
+    return _translate(g, xoff=x, yoff=y)
+
+
+def _prepare_pad_index(pads):
+    by_layer = defaultdict(list)
+    for pad in pads or ():
+        if pad.get('x') is None or pad.get('y') is None:
+            continue
+        geom = _pad_geom(pad)
+        net = str(pad.get('net') or pad.get('netName') or '')
+        layer = int(pad.get('layerId') or pad.get('layer') or 1)
+        entry = (net, geom, geom.bounds)
+        by_layer[layer].append(entry)
+    return by_layer
+
+
+def _is_fine_pitch_fanout_blocked(seg_line, net, layer, width, target, pad_index, clearance_mil):
+    """Return True iff a short (<=90 mil) pad-connected segment cannot widen by +1 mil without
+    violating clearance against an adjacent foreign-net pad."""
+    if not pad_index or seg_line.length > 90.0:
+        return False
+    p_start = Point(seg_line.coords[0])
+    p_end = Point(seg_line.coords[-1])
+    minx, miny, maxx, maxy = seg_line.bounds
+    test_half = min(float(target), float(width) + 1.0) / 2.0
+    pad_reach = test_half + clearance_mil + 2.0
+
+    same_connected = False
+    foreign_blocked = False
+    for check_layer in ({layer, 12} if layer != 12 else {12}):
+        for pnet, geom, (bx0, by0, bx1, by1) in pad_index.get(check_layer, ()):
+            if pnet == net:
+                if not same_connected and (
+                    bx0 - 18.0 <= maxx and bx1 + 18.0 >= minx and by0 - 18.0 <= maxy and by1 + 18.0 >= miny
+                ):
+                    if p_start.distance(geom) <= 18.0 or p_end.distance(geom) <= 18.0:
+                        same_connected = True
+            else:
+                if not foreign_blocked and (
+                    bx0 - pad_reach <= maxx and bx1 + pad_reach >= minx
+                    and by0 - pad_reach <= maxy and by1 + pad_reach >= miny
+                ):
+                    if seg_line.distance(geom) - test_half < clearance_mil + 0.25:
+                        foreign_blocked = True
+            if same_connected and foreign_blocked:
+                return True
+    return False
+
+
+def audit(lines,profile,routing_rules=None,*,pads=None,clearance_mil=None):
     clearance = (routing_rules or {}).get('clearance')
     minimum = None if clearance is None else finite(clearance,'布线净距')/MM
+    eff_clearance = (float(clearance_mil) if clearance_mil is not None
+                     else (minimum if minimum is not None
+                           else float((profile.get('defaultsMil') or {}).get('spacing') or 6.0)))
+    pad_index = _prepare_pad_index(pads) if pads else None
     groups = defaultdict(list)
     bad = []
     neck_down = []
@@ -232,6 +299,11 @@ def audit(lines,profile,routing_rules=None):
                 length = hypot(v['endX']-v['startX'],v['endY']-v['startY'])
                 if length <= 48:
                     neck_down.append(dict(segment,lengthMil=length))
+                elif pad_index and _is_fine_pitch_fanout_blocked(
+                        LineString([(v['startX'],v['startY']),(v['endX'],v['endY'])]),
+                        n,layer,width,target,pad_index,eff_clearance):
+                    neck_down.append(dict(segment,lengthMil=length,
+                                          reason='fine_pitch_pad_fanout_clearance_limit'))
                 else:
                     bad.append(segment)
             else:

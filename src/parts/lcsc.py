@@ -99,6 +99,43 @@ return raw.map(d=>{
 });
 """
 
+SEARCH = """
+const {queries,limit}=__CLI__.args;
+const sysLib=await eda.lib_LibrariesList?.getSystemLibraryUuid?.()||"0819f05c4eef4c71ace90d822a990e87";
+const out={};
+for(const q of queries){
+    const hits=await eda.lib_Device.search(q,sysLib,undefined,undefined,limit||20)||[];
+    out[q]=hits.map(d=>{
+        const a=d.otherProperty||{};
+        return {
+            code:d.supplierId||a["Supplier Part"]||"",
+            mpn:d.manufacturerId||a["Manufacturer Part"]||"",
+            mfg:d.manufacturer||a["Manufacturer"]||"",
+            prefix:a.Designator||"",
+            package:a["Supplier Footprint"]||d.footprintName||"",
+            footprintName:d.footprintName||"",
+            cls:Array.isArray(d.classification)?d.classification:[],
+            jlcClass:a["JLCPCB Part Class"]||"",
+            value:a["Value"]||a["Capacitance"]||a["Resistance"]||"",
+            tolerance:a["Tolerance"]||"",
+            tempCoeff:a["Temperature Coefficient"]||"",
+            voltage:a["Voltage Rated"]||a["Voltage-Supply(Max)"]||a["Overload Voltage (Max)"]||"",
+            power:a["Power(Watts)"]||"",
+            partType:a["Type"]||"",
+            has3d:Boolean(d.model3DUuid||a["3D Model"]),
+            model:d.model3DUuid||a["3D Model"]||"",
+            modelName:d.model3DName||a["3D Model Title"]||"",
+            uuid:d.uuid||"",
+            libraryUuid:d.libraryUuid||"",
+            symbol:d.symbolUuid||"",
+            footprint:d.footprintUuid||"",
+            description:d.description||a["Description"]||""
+        };
+    });
+}
+return out;
+"""
+
 PLACE = """
 const {page,items}=__CLI__.args;
 const current=await eda.dmt_SelectControl.getCurrentDocumentInfo();
@@ -169,6 +206,30 @@ class Editor:
             finally:
                 self.sid=None
                 time.sleep(0.8)
+
+
+def search_devices(queries, eda, *, limit=20, client=None):
+    """Run one or more LCSC system-library searches inside a single JLCEDA Pro session."""
+    unique = list(dict.fromkeys(str(q).strip() for q in queries if str(q).strip()))
+    if not unique:
+        return {}
+    own = client is None
+    if own:
+        client = Editor(eda)
+    try:
+        if own:
+            client.open()
+        for attempt in range(6):
+            try:
+                return client.run(SEARCH, queries=unique, limit=int(limit)) or {}
+            except ValueError as exc:
+                if "尚未初始化" in str(exc) and attempt < 5:
+                    time.sleep(1.5)
+                    continue
+                raise
+    finally:
+        if own:
+            client.close()
 
 
 def verify(items,rows):
